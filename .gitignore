@@ -1,0 +1,15 @@
+/index.html
+/rsrc_windows_*.syso
+/sample-*.json
+/test-*.json
+/test-ocr.cjs
+/test-shots/
+/portraits.raw
+/dist/
+/node_modules/
+/*.exe
+*.key
+*.pem
+.env*
+.DS_Store
+__pycache__/
