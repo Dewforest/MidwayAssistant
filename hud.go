@@ -23,14 +23,15 @@ type hudSlot struct {
 	Plus  bool   `json:"plus,omitempty"`
 }
 type hudData struct {
-	Team   []string  `json:"team,omitempty"`
-	Bar    []hudSlot `json:"bar,omitempty"`
-	Gear   []string  `json:"gear,omitempty"`
-	Digit  []byte    `json:"digit,omitempty"`
-	Stage  []byte    `json:"stage,omitempty"`
-	Small  []byte    `json:"small,omitempty"`
-	Title  []byte    `json:"title,omitempty"`
-	Result []byte    `json:"result,omitempty"`
+	inventoryShift int
+	Team           []string  `json:"team,omitempty"`
+	Bar            []hudSlot `json:"bar,omitempty"`
+	Gear           []string  `json:"gear,omitempty"`
+	Digit          []byte    `json:"digit,omitempty"`
+	Stage          []byte    `json:"stage,omitempty"`
+	Small          []byte    `json:"small,omitempty"`
+	Title          []byte    `json:"title,omitempty"`
+	Result         []byte    `json:"result,omitempty"`
 }
 
 // Each filled pip has a narrow bright core. An offered level has a hollow,
@@ -128,17 +129,27 @@ func hudGear(p patch, x, s float64) []string {
 	return out
 }
 
-func (a atlas) hudBar(hero string, f frame) ([]hudSlot, []string) {
+func (a atlas) hudBar(hero string, f frame) ([]hudSlot, []string, int) {
 	s := float64(f.height) / 1080
 	best := 1
 	var bar []hudSlot
 	var gear []string
-	for length := 4; length <= 6; length++ {
-		x0 := float64(f.width)/2 + (-143-32.65*float64(length-4))*s
+	shift := 0
+	// Compact six-slot bars place the equipment grid further right. Use the
+	// layout confirmed by the player's skills for both slots and hover tests.
+	for _, layout := range []struct {
+		length          int
+		start, step     float64
+		shift, pipRaise int
+	}{
+		{4, -143, 65.3, 0, 0}, {5, -175.65, 65.3, 33, 0}, {6, -208.3, 65.3, 65, 0}, {6, -191, 58, 46, 3},
+	} {
+		length := layout.length
+		x0 := float64(f.width)/2 + layout.start*s
 		slots := make([]hudSlot, length)
 		seen := map[string]bool{}
 		for i := range slots {
-			x := x0 + 65.3*float64(i)*s
+			x := x0 + layout.step*float64(i)*s
 			name := f.bar.icon(x, 972*s, 54*s, a.skills[hero], .67)
 			if name != "" && !seen[name] {
 				slots[i].Name = name
@@ -149,20 +160,23 @@ func (a atlas) hudBar(hero string, f frame) ([]hudSlot, []string) {
 			continue
 		}
 		best = len(seen)
+		shift = layout.shift
+		pips := f.bar
+		pips.y += int(math.Round(float64(layout.pipRaise) * s))
 		for i := range slots {
-			x := x0 + 65.3*float64(i)*s
+			x := x0 + layout.step*float64(i)*s
 			b := &slots[i]
 			b.Plus = hudPlus(f.bar, x, s)
-			b.Three = hudPips(f.bar, x, s, 3, b.Plus)
-			b.Four = hudPips(f.bar, x, s, 4, b.Plus)
+			b.Three = hudPips(pips, x, s, 3, b.Plus)
+			b.Four = hudPips(pips, x, s, 4, b.Plus)
 			if hero == "invoker" {
-				b.Nine = hudPips(f.bar, x, s, 9, b.Plus)
+				b.Nine = hudPips(pips, x, s, 9, b.Plus)
 			}
 		}
 		bar = slots
-		gear = hudGear(f.bar, x0+65.3*float64(length-1)*s+54*s, s)
+		gear = hudGear(f.bar, x0+layout.step*float64(length-1)*s+54*s, s)
 	}
-	return bar, gear
+	return bar, gear, shift
 }
 
 type hudTone uint8
@@ -290,7 +304,7 @@ func (a atlas) readHUD(f frame) (detection, hudData) {
 	me, team := a.detectTeam(f, true)
 	v := hudData{Team: team}
 	if me.Hero != "" {
-		v.Bar, v.Gear = a.hudBar(me.Hero, f)
+		v.Bar, v.Gear, v.inventoryShift = a.hudBar(me.Hero, f)
 	}
 	return me, v
 }

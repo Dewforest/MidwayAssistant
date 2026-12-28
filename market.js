@@ -36,39 +36,91 @@ function marketSockets(m,rows,texts){
   return {sockets,socketNotes};
 }
 
+// Cache only unchanged pixels from the preceding shelf. Never reuse the last
+// amount when its image is obscured, missing or replaced by a different one.
+let lastShelf=new Map();
+async function marketText(raw,offers,rows){
+  const strips=[raw.gold,raw.hudGold,raw.life,...rows.map(o=>o.text)];
+  for(const o of offers)strips.push(o.price,o.check,o.title,o.discount,o.addon?.text);
+  const unique=[...new Set(strips.filter(Boolean))];
+  const missing=unique.filter(s=>!lastShelf.has(s));
+  const lines=missing.length?await readStrips(missing):[];
+  const next=new Map(missing.map((s,i)=>[s,lines[i]||[]]));
+  for(const s of unique)if(lastShelf.has(s))next.set(s,lastShelf.get(s));
+  lastShelf=raw.open?next:new Map();
+  return s=>next.get(s)||[];
+}
+
+const marketKey=name=>name.normalize('NFKC').replace(/\s/g,'');
+const marketNames=new Map(Object.entries(MarketData.items).map(([id,g])=>[marketKey(g.name),id]));
+function marketID(offer,read,price){
+  const {id,kind,hint}=offer;
+  const title=read(offer.title);
+  const name=title.length===1?marketKey(title[0]):'';
+  const exact=marketNames.get(name);
+  if(exact&&id&&exact!==id)return;
+  if(id||exact)return id||exact;
+  if(kind!=='sale')return;
+  const relic=name&&Object.keys(D.relics).find(k=>D.relics[k].name===name);
+  if(relic)return relic;
+  const candidate=MarketData.items[hint];
+  if(!candidate)return;
+  // Leveled items can share both a picture and a title. Only select a level
+  // if the visible discount and the actual price identify it uniquely.
+  const base=candidate.name.split('（')[0];
+  if(base!==candidate.name){
+    const pct=read(offer.discount).join('').match(/^[-−]?(\d{1,2})(?:%|折扣)/);
+    if(!pct)return;
+    const matches=Object.entries(MarketData.items).filter(([,g])=>g.name.split('（')[0]===base&&Math.round(g.cost*(100-Number(pct[1]))/100)===price);
+    if(matches.length===1)return matches[0][0];
+  }else if(name.length>=3&&base.includes(name))return hint;
+}
+
 async function parseMarket(hero,raw){
   const m={H:D.heroes[hero],A:D.aff,R:D.relics};
   const gearSlots=raw.slots;
   const result={shopOpen:raw.open,gearSlots,equipment:gearSlots.filter(Boolean)};
   const offers=raw.offers||[],rows=raw.rows||[];
-  const reads=await readStrips([raw.gold,raw.life,...offers.map(o=>o.price),...offers.map(o=>o.addon?.text),...rows.map(o=>o.text),raw.hudGold]);
-  const hudGold=reads.pop();
-  const gold=marketNumber(reads[0])??marketNumber(hudGold);
-  if(gold!==undefined)result.gold=gold;
+  const read=await marketText(raw,offers,rows);
+  const balance=marketNumber(read(raw.gold)),corner=marketNumber(read(raw.hudGold));
+  const gold=balance??corner;
+  if(gold!==undefined&&(!balance||corner===undefined||balance===corner))result.gold=gold;
   if(raw.open){
     result.items=[];
     if(raw.lives)result.lives=raw.lives;
-    const life=marketNumber(reads[1]);
+    const life=marketNumber(read(raw.life));
     if(!raw.small&&life>=50&&life<=9999)result.lifeCost=life;
-    for(const [i,offer] of offers.entries()){
-      const {id,kind,parent,curse,addon}=offer;
-      const gear=MarketData.items[id];
-      if(!gear)continue;
-      const price=marketNumber(reads[2+i]);
-      const item={id,name:gear.name,kind,parent,
-        curse:!!curse||kind==='target'&&offers.some(o=>o.parent===id&&o.curse)};
+    let target;
+    for(const offer of offers){
+      const {kind,curse,addon}=offer;
+      if(kind==='target')target=undefined;
+      let price=marketNumber(read(offer.price));
+      const id=marketID(offer,read,price);
+      const gear=MarketData.items[id],relic=kind==='sale'&&D.relics[id];
+      if(!gear&&!relic)continue;
+      const parent=kind==='part'?offer.parent||target?.id:undefined;
+      const item={id,name:(gear||relic).name,kind,parent,curse:!!curse};
+      if(kind==='target')target=item;
+      if(curse&&target&&parent===target.id)target.curse=true;
+      const check=marketNumber(read(offer.check));
+      if(raw.small&&check!==undefined&&price===undefined){
+        const digits=read(offer.price).map(v=>v.replace(/[oO]/g,'0'));
+        if(marketNumber(digits)===check)price=check;
+      }
+      const fixed=kind==='part'&&!offer.adjusted;
+      if(fixed&&check===gear.cost)price=check;
       // Icon and price are independent evidence. Never price a sale from the catalogue.
-      if(price>=20&&price<=20000&&(!raw.small||price===gear.cost)&&
-        (kind!=='sale'||price<gear.cost&&price>=gear.cost*.3)&&
+      if(price>=20&&price<=20000&&(!raw.small||price===check||price===gear?.cost)&&
+        (kind!=='sale'||relic||price<gear.cost&&price>=gear.cost*.3)&&
         (kind!=='part'||(offer.adjusted?price<=gear.cost*3&&price>=gear.cost*.3:price===gear.cost)))item.price=price;
       if(addon){
-        const c=marketTerm(m,addon,reads[2+offers.length+i]);
+        const c=marketTerm(m,addon,read(addon.text));
         if(c){item.term=c.id;item.tier=c.tier}
       }
       result.items.push(item);
     }
   }else if(rows.length&&gearSlots[raw.hover]){
-    const details=marketSockets(m,rows,reads.slice(2+offers.length*2));
+    const details=marketSockets(m,rows,rows.map(r=>read(r.text)));
     if(details)Object.assign(result,{socketSlot:raw.hover},details);
   }
   return result;
@@ -125,7 +177,9 @@ function shopAdvice(m,s,plan,market){
   const balance=after===undefined?'':after<0?' · 差 '+(-after)+' 金':' · 剩 '+after+' 金';
   const detail=amount+balance;
   const full=market.gearSlots?.every(Boolean);
-  const why=best.why+' · '+detail+(full&&!total?' · 主格已满':'');
+  const reserve=market.lives===1&&market.lifeCost<=gold&&after>=0&&after<market.lifeCost;
+  const why=best.why+' · '+detail+(full&&!total?' · 主格已满':'')+
+    (reserve?' · 买后补命还差 '+(market.lifeCost-after)+' 金':'');
   const alternatives=rest.filter((c,i)=>c.item.id!==id&&rest.findIndex(v=>v.item.id===c.item.id)===i).slice(0,2);
   return {title:action+name,why,detail:price?detail:best.why,id,item,price,after,alternatives};
 }

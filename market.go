@@ -28,10 +28,10 @@ var gearAtlas = func() map[string]descriptor {
 	return refs
 }()
 
-func marketHover(w, h, x, y int) int {
+func marketHover(w, h, x, y, shift int) int {
 	s := float64(h) / 1080
 	for i := range 6 {
-		if math.Abs((float64(x)-float64(w)/2)/s-float64(177+i%3*65)) < 30 && math.Abs(float64(y)/s-float64(966+i/3*49)) < 22 {
+		if math.Abs((float64(x)-float64(w)/2)/s-float64(177+shift+i%3*65)) < 30 && math.Abs(float64(y)/s-float64(966+i/3*49)) < 22 {
 			return i
 		}
 	}
@@ -47,9 +47,13 @@ func marketAreas(w, h int, sh shelf, hover int) []patch {
 	// The shop balance can be covered while the HUD still shows the same gold.
 	gold := area(0, 1022, 167, 52)
 	gold.x = w - gold.w
-	parts := []patch{area(137, 932, 210, 115), gold}
+	parts := []patch{area(137, 932, 275, 115), gold}
 	if sh.open {
-		parts = append(parts, area(-749, 160, 1498, 754))
+		mirrored := gold
+		mirrored.x = 0
+		shop := area(-749, 107, 1498, 807)
+		shop.x = max(0, min(shop.x+sh.shift, w-shop.w))
+		parts = append(parts, shop, mirrored)
 	} else if hover >= 0 {
 		parts = append(parts, area(-260, 12, 1050, 962))
 	}
@@ -60,7 +64,11 @@ type marketOffer struct {
 	ID       string     `json:"id"`
 	Kind     string     `json:"kind"`
 	Parent   string     `json:"parent,omitempty"`
+	Title    []byte     `json:"title,omitempty"`
+	Hint     string     `json:"hint,omitempty"`
+	Discount []byte     `json:"discount,omitempty"`
 	Price    []byte     `json:"price"`
+	Check    []byte     `json:"check,omitempty"`
 	Curse    bool       `json:"curse,omitempty"`
 	Addon    *socketRow `json:"addon,omitempty"`
 	Adjusted bool       `json:"adjusted,omitempty"`
@@ -84,25 +92,29 @@ type marketFrame struct {
 }
 type marketView struct {
 	patch
-	w int
-	s float64
+	center int
+	s      float64
 }
 
 func (p marketView) at(x, y int) (int, int, int) {
-	return p.pixel(p.w/2+int(math.Round(float64(x)*p.s)), int(math.Round(float64(y)*p.s)))
+	return p.pixel(p.center+int(math.Round(float64(x)*p.s)), int(math.Round(float64(y)*p.s)))
 }
 
 // Rectangular item art uses a different aspect ratio from skill icons.
 func (p marketView) gear(x, y, w, h int, minimum float64) string {
-	return p.gearVariants(minimum, box{x, y, w, h})
+	match := p.gearVariants(box{x, y, w, h})
+	if match.score < minimum || match.gap < .085 {
+		return ""
+	}
+	return match.hero
 }
-func (p marketView) gearVariants(minimum float64, regions ...box) string {
+func (p marketView) gearVariants(regions ...box) hit {
 	var best, runner hit
 	for _, region := range regions {
 		x, y, w, h := region.x, region.y, region.w, region.h
 		for _, dy := range []int{0, -2, 2} {
 			for _, dx := range []int{0, -2, 2} {
-				sample := p.sample(float64(p.w/2)+float64(x+dx-w/2)*p.s, float64(y+dy-h/2)*p.s, float64(w)*p.s, float64(h)*p.s, false)
+				sample := p.sample(float64(p.center)+float64(x+dx-w/2)*p.s, float64(y+dy-h/2)*p.s, float64(w)*p.s, float64(h)*p.s, false)
 				for id, d := range gearAtlas {
 					score := sample.score(&d)
 					if score > best.score {
@@ -117,10 +129,8 @@ func (p marketView) gearVariants(minimum float64, regions ...box) string {
 			}
 		}
 	}
-	if best.score < minimum || best.score-runner.score < .085 {
-		return ""
-	}
-	return best.hero
+	best.gap = best.score - runner.score
+	return best
 }
 func (p marketView) emptyGear(x, y int) bool {
 	// Empty main slots show an almost uniform warm grey panel.
@@ -139,6 +149,7 @@ func (p marketView) emptyGear(x, y int) bool {
 }
 
 func coinPixel(r, g, b int) bool { return r >= 169 && g >= 107 && r-b >= 54 && g >= b+15 }
+func redPrice(r, g, b int) bool  { return r >= 145 && r*2 > max(g, b)*3 }
 
 // Find a price via its coin pile rather than the grey crossed-out price.
 // Coin piles are on the right for prices, on the left for gold balances.
@@ -147,7 +158,7 @@ func (p marketView) amount(x1, x2, cy int, balance bool) []byte {
 	if balance {
 		height, coinWidth, span = 14, 30, 99
 	}
-	left, right := p.w/2+int(float64(x1)*p.s), p.w/2+int(float64(x2)*p.s)
+	left, right := p.center+int(float64(x1)*p.s), p.center+int(float64(x2)*p.s)
 	top, bottom := int(float64(cy-height)*p.s), int(float64(cy+height)*p.s)
 	coinStart, coinEnd, run := 0, 0, 0
 	for x := left; x < right; x++ {
@@ -181,6 +192,37 @@ func (p marketView) amount(x1, x2, cy int, balance bool) []byte {
 	if right-left < int(5*p.s) {
 		return nil
 	}
+	// Only the price immediately beside the coin determines the ink color.
+	// A red markup arrow may appear just before an affordable yellow price.
+	red := false
+	if !balance {
+		n := 0
+		for x := max(left, right-int(12*p.s)); x < right; x++ {
+			for y := top; y < bottom; y++ {
+				if redPrice(p.pixel(x, y)) {
+					n++
+				}
+			}
+		}
+		red = float64(n) >= 6*p.s*p.s
+		// The markup triangle is between the old price and the current one.
+		// Its bright outline alone can look like a minus sign at 720p.
+		if !red {
+			for x := right - int(18*p.s); x >= left; x-- {
+				colored := 0
+				for y := top; y < bottom; y++ {
+					r, g, b := p.pixel(x, y)
+					if r >= 160 && r > 2*g && b*2 > g {
+						colored++
+					}
+				}
+				if float64(colored) >= 3*p.s {
+					left = x + int(math.Ceil(3*p.s))
+					break
+				}
+			}
+		}
+	}
 	// OCR segments have a 28 px text height limit. Balance digits are larger.
 	scale := min(1.5, p.s)
 	if balance {
@@ -195,8 +237,9 @@ func (p marketView) amount(x1, x2, cy int, balance bool) []byte {
 			if balance && g < 145 {
 				continue
 			}
-			if r >= 135 && r >= g-8 && r-b >= 32 && g > b+12 && g*10 >= r*6 {
-				out[y*stripWidth+16+i] = byte(min(255, (r-110)*2))
+			yellow := r >= 135 && r >= g-8 && g*10 >= r*6 && (r-b >= 26 && g > b+10 || r >= 215 && g >= 192)
+			if red && redPrice(r, g, b) || !red && yellow {
+				out[y*stripWidth+16+i] = byte(min(255, (r-100)*2))
 				hits++
 			}
 		}
@@ -204,7 +247,7 @@ func (p marketView) amount(x1, x2, cy int, balance bool) []byte {
 	if hits < 14 {
 		return nil
 	}
-	// A broad gap precedes the price when a red markup arrow is present.
+	// Exclude the crossed-out original amount beyond the gap.
 	if !balance {
 		gap := 0
 		start := false
@@ -222,12 +265,32 @@ func (p marketView) amount(x1, x2, cy int, balance bool) []byte {
 			} else if start {
 				gap++
 			}
-			if float64(gap) > 4.5*scale {
+			if gap >= max(5, int(5*scale)) || red && float64(gap) > 4.5*scale {
 				for j := 0; j < len(out); j += stripWidth {
-					clear(out[j : j+i])
+					clear(out[j : j+i+gap])
 				}
 				break
 			}
+		}
+	}
+	return out
+}
+
+// Resample the same low-resolution digits for a second OCR pass.
+func priceCheck(strip []byte) []byte {
+	if len(strip) == 0 {
+		return nil
+	}
+	height := len(strip) / stripWidth
+	out := make([]byte, 2*len(strip))
+	for y := 0; y < height-1; y++ {
+		for x := 0; x < stripWidth/2-1; x++ {
+			i, j := y*stripWidth+x, (2*y)*stripWidth+x*2
+			a, b, c, d := int(strip[i]), int(strip[i+1]), int(strip[i+stripWidth]), int(strip[i+stripWidth+1])
+			out[j] = byte(a)
+			out[j+1] = byte((2*a + b) / 3)
+			out[j+stripWidth] = byte((2*a + c) / 3)
+			out[j+stripWidth+1] = byte((4*a + 2*b + 2*c + d) / 9)
 		}
 	}
 	return out
@@ -239,13 +302,16 @@ func (p marketView) priceRows(left, right, y0, y1 int) []int {
 	var rows []int
 	start := -1
 	for y := y0; y <= y1; y++ {
-		n := 0
+		n, gold := 0, 0
 		for x := left; x < right; x += 2 {
-			if coinPixel(p.at(x, y)) {
+			r, g, b := p.at(x, y)
+			if coinPixel(r, g, b) {
+				gold++
+			} else if redPrice(r, g, b) {
 				n++
 			}
 		}
-		if n >= 6 {
+		if gold >= 2 && n+gold >= 6 {
 			if start < 0 {
 				start = y
 			}
@@ -281,8 +347,12 @@ func (p marketView) curse(x, y int) bool {
 	}
 	return false
 }
+func (p marketView) title(x, y, w, h int) []byte {
+	return hudStrip(p.patch, float64(p.center)+float64(x)*p.s, float64(y)*p.s, float64(w)*p.s, float64(h)*p.s, 1.6/p.s, hudCaption)
+}
 func (p marketView) shelves(sh shelf, result *marketFrame, a atlas, hero string) {
-	right := int(math.Round(float64(sh.slot.x+sh.slot.w/2-p.w/2) / p.s))
+	p.center += sh.shift
+	right := int(math.Round(float64(sh.slot.x+sh.slot.w/2-p.center) / p.s))
 	if sh.slot.w == 0 {
 		// Scroll absent. The centered 3- and 4-column shops share the same border.
 		right = 455
@@ -292,23 +362,25 @@ func (p marketView) shelves(sh shelf, result *marketFrame, a atlas, hero string)
 	}
 	for col := -right; col < right-140; col += 303 {
 		gear := p.gear(col, 213, 80, 58, .74)
-		if gear != "" {
-			result.Offers = append(result.Offers, marketOffer{ID: gear, Kind: "target", Price: p.amount(col-30, col+87, 260, false)})
+		price := p.amount(col-30, col+87, 260, false)
+		if gear != "" || price != nil {
+			result.Offers = append(result.Offers, marketOffer{ID: gear, Kind: "target", Price: price, Title: p.title(col, 130, 166, 24)})
 		}
 		rows := p.priceRows(col-56, col+94, 306, 820)
 		for i, y := range rows {
 			id := p.gear(col-93, y-7, 62, 46, .76)
-			if id == "" {
+			price := p.amount(col-55, col+96, y, false)
+			if id == "" && price == nil {
 				continue
 			}
-			price := p.amount(col-55, col+96, y, false)
 			tall := i+1 == len(rows) || rows[i+1]-y > 130
-			offer := marketOffer{ID: id, Kind: "part", Parent: gear, Price: price, Curse: tall && p.curse(col, y)}
+			offer := marketOffer{ID: id, Kind: "part", Parent: gear, Price: price, Title: p.title(col+28, y-17, 160, 16), Curse: tall && p.curse(col, y)}
 			// With a surcharge / discount the old left-aligned number turns grey.
 			leftGold := 0
 			for j := -5; j <= 5; j++ {
 				for x := -53; x <= -36; x++ {
-					if coinPixel(p.at(col+x, y+j)) {
+					r, g, b := p.at(col+x, y+j)
+					if coinPixel(r, g, b) || redPrice(r, g, b) {
 						leftGold++
 					}
 				}
@@ -325,9 +397,25 @@ func (p marketView) shelves(sh shelf, result *marketFrame, a atlas, hero string)
 		}
 	}
 	for _, y := range p.priceRows(right-63, right+95, 343, 680) {
-		id := p.gearVariants(.75, box{right - 94, y - 43, 50, 36}, box{right - 86, y - 49, 56, 40})
-		if id != "" {
-			result.Offers = append(result.Offers, marketOffer{ID: id, Kind: "sale", Price: p.amount(right-58, right+98, y, false)})
+		match := p.gearVariants(box{right - 93, y - 42, 48, 34}, box{right - 86, y - 49, 56, 40})
+		price := p.amount(right-58, right+98, y, false)
+		offer := marketOffer{Kind: "sale", Price: price, Title: p.title(right+24, y-44, 166, 24)}
+		if match.score >= .75 && match.gap >= .085 {
+			offer.ID = match.hero
+		} else {
+			offer.ID = p.icon(float64(p.center)+float64(right-94)*p.s, float64(y-49)*p.s, 47*p.s, a.relics[hero], .75)
+			if offer.ID == "" && match.score >= .75 {
+				offer.Hint = match.hero
+				offer.Discount = p.title(right+93, y-74, 63, 16)
+			}
+		}
+		if offer.ID != "" || price != nil {
+			result.Offers = append(result.Offers, offer)
+		}
+	}
+	if result.Small {
+		for i, o := range result.Offers {
+			result.Offers[i].Check = priceCheck(o.Price)
 		}
 	}
 	result.Gold = p.amount(-210, -43, 890, true)
@@ -345,12 +433,12 @@ func (p marketView) shelves(sh shelf, result *marketFrame, a atlas, hero string)
 	}
 }
 
-func (a atlas) readMarket(hero string, f frame, parts []patch, sh shelf, hover int) any {
+func (a atlas) readMarket(hero string, f frame, parts []patch, sh shelf, hover, shift int) marketFrame {
 	out := marketFrame{Open: sh.open, Hover: hover, Small: f.height < 1080}
-	view := func(i int) marketView { return marketView{parts[i], f.width, float64(f.height) / 1080} }
+	view := func(i int) marketView { return marketView{parts[i], f.width / 2, float64(f.height) / 1080} }
 	hud := view(0)
 	for i := range 6 {
-		x, y := 177+i%3*65, 966+i/3*49
+		x, y := 177+shift+i%3*65, 966+i/3*49
 		if hud.emptyGear(x, y) {
 			out.Slots[i] = new(string)
 			continue
@@ -365,6 +453,9 @@ func (a atlas) readMarket(hero string, f frame, parts []patch, sh shelf, hover i
 	// Keep the illuminated right border out of the number.
 	out.HUDGold = gold.amount(edge-158, edge-18, 1046, true)
 	if sh.open {
+		if out.HUDGold == nil {
+			out.HUDGold = view(3).amount(-edge+18, -edge+143, 1046, true)
+		}
 		view(2).shelves(sh, &out, a, hero)
 	} else {
 		if hover >= 0 && hover < 6 {
@@ -383,7 +474,7 @@ func (a atlas) readMarket(hero string, f frame, parts []patch, sh shelf, hover i
 func (p marketView) tooltip(a atlas, hero string) (string, []socketRow) {
 	dark := func(x, y int) bool { r, g, b := p.pixel(x, y); return max(r, g, b) < 24 }
 	for y := p.y; y < p.y+p.h-int(170*p.s); y++ {
-		middle := p.w/2 + int(178*p.s)
+		middle := p.center + int(178*p.s)
 		if !dark(middle, y) || !dark(middle+int(146*p.s), y) {
 			continue
 		}
@@ -406,7 +497,7 @@ func (p marketView) tooltip(a atlas, hero string) (string, []socketRow) {
 		if !valid {
 			continue
 		}
-		x0 := int(math.Round(float64(right-p.w/2)/p.s)) - 608
+		x0 := int(math.Round(float64(right-p.center)/p.s)) - 608
 		y0 := int(math.Round(float64(y) / p.s))
 		id := p.gear(x0+47, y0+34, 66, 48, .78)
 		if id == "" {
@@ -435,7 +526,7 @@ func (p marketView) enchantments(x, y int, a atlas, hero string) []socketRow {
 	return rows
 }
 func (p marketView) socketLabel(x, y, tier int, a atlas, hero string) *socketRow {
-	cx, cy := float64(p.w/2)+float64(x+212)*p.s, float64(y+29)*p.s
+	cx, cy := float64(p.center)+float64(x+212)*p.s, float64(y+29)*p.s
 	target := p.icon(cx, cy, 31*p.s, a.skills[hero], .705)
 	if target == "" {
 		target = p.icon(cx, cy, 31*p.s, a.relics[hero], .745)
@@ -481,7 +572,7 @@ func (p marketView) socketText(x, y int) []byte {
 	text := make([]byte, stripWidth*int(63*scale))
 	for j := 0; j < len(text)/stripWidth; j++ {
 		for k := 0; k < int(171*scale); k++ {
-			rr, gg, bb := p.pixel(p.w/2+int((float64(x+5)+float64(k)/scale)*p.s), int((float64(y+1)+float64(j)/scale)*p.s))
+			rr, gg, bb := p.pixel(p.center+int((float64(x+5)+float64(k)/scale)*p.s), int((float64(y+1)+float64(j)/scale)*p.s))
 			text[j*stripWidth+16+k] = byte(min(255, max(0, (min(rr, gg, bb)-68)*2)))
 		}
 	}

@@ -158,8 +158,10 @@ function updateScanLabel(){
     label.classList.toggle('detected',auto&&matched===S.hero);
   }
 }
-window.mwDetected=reading=>{
+let detectionSeq=0;
+window.mwDetected=async reading=>{
   if(!auto)return;
+  const seq=++detectionSeq;
   scanState=reading.status;
   if(picking&&(scanState==='selecting'||scanState==='scanning'))switchToHero(picking.prior);
   if(scanState==='selecting'||scanState==='waiting'||scanState==='unavailable'){
@@ -170,6 +172,18 @@ window.mwDetected=reading=>{
   }
   if(scanState==='picked'&&own(D.heroes,reading.hero)){
     matched='';matchSpells=0;
+    if(reading.names){
+      const generation=sceneGeneration;
+      const [a,b]=await readStrips(reading.names,true);
+      if(!auto||seq!==detectionSeq||generation!==sceneGeneration)return;
+      if(a?.length===1&&b?.length===1&&a[0]===b[0]&&a[0]!==D.heroes[reading.hero].name&&Object.values(D.heroes).some(h=>h.name===a[0])){
+        scanState='scanning';
+        if(picking)switchToHero(picking.prior);
+        updateScanLabel();
+        toast('英雄名和图标不一致，进图后再核对');
+        return;
+      }
+    }
     switchToHero(reading.hero,true);
     return;
   }

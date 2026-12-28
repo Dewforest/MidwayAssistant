@@ -98,6 +98,7 @@ type gameFrame struct {
 	me                      detection
 	hud                     hudData
 	selection               string
+	names                   *[2][]byte
 	center, inventory, shop patch
 	origin                  point
 	hwnd                    uintptr
@@ -141,6 +142,12 @@ func (a atlas) sampleDota(inGame bool) (gameFrame, string) {
 			return gameFrame{}, "unavailable"
 		}
 		f.selection = a.selectionHero(f.frame, details)
+		if f.selection != "" {
+			name := selectionNameArea(f.height)
+			if name.read(screen, dc, origin) {
+				f.names = selectionNames(name, f.height)
+			}
+		}
 	}
 	// Do not copy the large card area on the selection or loading screens.
 	if f.selection == "" && (inGame || f.me.Hero != "") && (!f.center.read(screen, dc, origin) || !f.inventory.read(screen, dc, origin) || !f.shop.read(screen, dc, origin)) {
@@ -155,7 +162,8 @@ func (a atlas) sampleDota(inGame bool) (gameFrame, string) {
 
 type reading struct {
 	detection
-	Status string `json:"status"`
+	Status string     `json:"status"`
+	Names  *[2][]byte `json:"names,omitempty"`
 }
 
 // Use the original frame's origin for all related strips. A moved window,
@@ -178,7 +186,7 @@ func (sceneAtlas atlas) scenePayload(f gameFrame, hero string, sh shelf, ending 
 		if ok == 0 {
 			return -1
 		}
-		return marketHover(f.width, f.height, int(pos.x-f.origin.x), int(pos.y-f.origin.y))
+		return marketHover(f.width, f.height, int(pos.x-f.origin.x), int(pos.y-f.origin.y), f.hud.inventoryShift)
 	}
 	hover := -1
 	h := hudAreas(f.width, f.height)
@@ -215,7 +223,7 @@ func (sceneAtlas atlas) scenePayload(f gameFrame, hero string, sh shelf, ending 
 	}
 	var market any
 	if !ending && (hover < 0 || hoverSlot() == hover) {
-		market = sceneAtlas.readMarket(hero, f.frame, m, sh, hover)
+		market = sceneAtlas.readMarket(hero, f.frame, m, sh, hover, f.hud.inventoryShift)
 	}
 	// Skill slots go to the UI immediately, independently of text recognition.
 	f.hud.Bar = nil
@@ -326,7 +334,7 @@ func watchGame(w webview.WebView, enabled *atomic.Bool, stop <-chan struct{}) {
 						if at != 0 && current == origin {
 							if pick := draft.press(x, y, true, time.Now()); pick != "" {
 								pickedAt = time.Now()
-								notify(reading{detection: detection{Hero: pick}, Status: "picked"})
+								notify(reading{detection: detection{Hero: pick}, Status: "picked", Names: draft.names})
 							}
 						}
 					} else {
@@ -364,6 +372,7 @@ func watchGame(w webview.WebView, enabled *atomic.Bool, stop <-chan struct{}) {
 					stable = consensus{}
 					lastHero = ""
 					draft.observe(f.selection, f.width, f.height, time.Now())
+					draft.names = f.names
 					trackClicks(true)
 					if previous.Status != "picked" || time.Since(pickedAt) >= 2*time.Minute {
 						notify(reading{Status: "selecting"})

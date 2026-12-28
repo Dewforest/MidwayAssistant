@@ -44,7 +44,9 @@ func TestMarketFrames(t *testing.T) {
 				parts[i] = imagePatch(img, p, w, h)
 			}
 			hero := map[string]string{"054033": "void_spirit", "054136": "void_spirit", "182128": "hoodwink", "183253": "venomancer", "182344": "hoodwink", "found_04": "arc_warden"}[name]
-			out := a.readMarket(hero, frame{width: w, height: h}, parts, sh, hover).(marketFrame)
+			f := frameFromImage(img, w, h)
+			_, hud := a.readHUD(f)
+			out := a.readMarket(hero, f, parts, sh, hover, hud.inventoryShift)
 			var slots, ids []string
 			for _, v := range out.Slots {
 				if v == nil {
@@ -95,14 +97,16 @@ func TestMarketBounds(t *testing.T) {
 	}
 	for _, size := range [][2]int{{720, 720}, {1920, 1080}, {2560, 1440}, {3440, 1440}} {
 		w, h := size[0], size[1]
-		if marketHover(w, h, w/2, h/2) != -1 {
+		if marketHover(w, h, w/2, h/2, 0) != -1 {
 			t.Fatal("not an inventory slot")
 		}
 		for i := range 6 {
 			x := w/2 + (177+i%3*65)*h/1080
 			y := (966 + i/3*49) * h / 1080
-			if marketHover(w, h, x, y) != i {
-				t.Fatalf("%dx%d slot %d", w, h, i)
+			for _, shift := range []int{0, 33, 46, 65} {
+				if marketHover(w, h, x+shift*h/1080, y, shift) != i {
+					t.Fatalf("%dx%d shift %d slot %d", w, h, shift, i)
+				}
 			}
 		}
 		for _, open := range []bool{false, true} {
@@ -111,6 +115,28 @@ func TestMarketBounds(t *testing.T) {
 					t.Fatal("outside client area")
 				}
 			}
+		}
+	}
+}
+
+func TestShiftedShop(t *testing.T) {
+	const w, h = 1920, 1200
+	for _, shift := range []int{0, 39, -31} {
+		p := shopArea(w, h)
+		p.bgra = make([]byte, p.w*p.h*4)
+		draw := func(cx, y, half int, b, g, r byte) {
+			for x := cx - half; x < cx+half; x++ {
+				i := ((y-p.y)*p.w + x - p.x) * 4
+				copy(p.bgra[i:], []byte{b, g, r, 255})
+			}
+		}
+		cx := w/2 + 455*h/1080 + shift
+		draw(w/2+470*h/1080, 101, 145, 72, 122, 160)
+		draw(cx, 162, 150, 87, 182, 247)
+		draw(cx, 260, 111, 155, 88, 52)
+		sh := shopScroll(p, w, h)
+		if !sh.open || sh.shift != shift || sh.tier != 2 || sh.slot.x+sh.slot.w/2 != cx {
+			t.Fatalf("shift %d: %+v", shift, sh)
 		}
 	}
 }

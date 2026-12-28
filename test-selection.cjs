@@ -62,6 +62,21 @@ const bar=require('./sample-hud.json')['182344-2160'].bar;
     await detect('selecting');
     assert.equal((await state()).saved.round,11);
     assert.equal((await state()).tip,undefined);
+    await page.evaluate(async()=>{
+      const read=readStrips;
+      try{
+        readStrips=async()=>[['凯'],['凯']];
+        await mwDetected({status:'picked',hero:'lina',names:['a','b']});
+        if(picking||S.hero!=='kez')throw Error('accepted conflicting title');
+        let finish;
+        readStrips=()=>new Promise(resolve=>{finish=resolve});
+        const old=mwDetected({status:'picked',hero:'lina',names:['a','b']});
+        await mwDetected({status:'selecting'});
+        finish([['莉娜'],['莉娜']]);
+        await old;
+        if(picking||S.hero!=='kez')throw Error('late OCR changed the preview');
+      }finally{readStrips=read}
+    });
     await detect('picked','lina');
     await detect('scanning');
     assert.equal((await state()).hero,'kez');

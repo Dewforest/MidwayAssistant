@@ -71,6 +71,7 @@ function clearSkills(){
 }
 function resetScene(){
   sceneGeneration++;sceneBusy=false;
+  lastShelf.clear();
   lastHUD={};lastMarket={};market={};shopReadout=null;sceneError='';
   clearSkills();spokenShop='';startSeen=false;
 }

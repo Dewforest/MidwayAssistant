@@ -39,6 +39,16 @@ func (p patch) pixel(x, y int) (int, int, int) {
 	return int(p.bgra[i+2]), int(p.bgra[i+1]), int(p.bgra[i])
 }
 
+func (p patch) railPixel(x, y, dy int) bool {
+	r, g, b := p.pixel(x, y)
+	if r < 58 || g < 35 || r+16 < g || r+19 < b {
+		return false
+	}
+	above, _, _ := p.pixel(x, y-dy/2)
+	below, _, _ := p.pixel(x, y+dy/2)
+	return r*2 > above+below+40
+}
+
 // The dealer and the guest use different widths. Find each panel's two brass
 // rails independently because the hovered panel grows from its centre.
 func (p patch) rail(cx, cy, radius, dy int) (int, int) {
@@ -47,13 +57,7 @@ func (p patch) rail(cx, cy, radius, dy int) (int, int) {
 		n := 0
 		for i := -12; i <= 12; i++ {
 			x := cx + radius*i/12
-			r, g, b := p.pixel(x, y)
-			if r < 58 || g < 35 || r+16 < g || r+19 < b {
-				continue
-			}
-			r1, _, _ := p.pixel(x, y-dy/2)
-			r2, _, _ := p.pixel(x, y+dy/2)
-			if r*2 > r1+r2+40 {
+			if p.railPixel(x, y, dy) {
 				n++
 			}
 		}

@@ -3,14 +3,36 @@ package main
 // The right-hand scroll moves half a column when the shop expands to four columns.
 func shopArea(w, h int) patch {
 	s := float64(h) / 1080
-	left := w/2 + int(298*s)
-	return patch{x: left, y: int(77 * s), w: min(w-left, int(470*s)), h: int(252 * s)}
+	left := w/2 + int(274*s)
+	return patch{x: left, y: int(77 * s), w: min(w-left, int(528*s)), h: int(252 * s)}
 }
 
 type shelf struct {
-	open bool
-	slot box
-	tier int
+	open  bool
+	slot  box
+	tier  int
+	shift int
+}
+
+// Measure the scroll's horizontal border. The three/four-column pitch is
+// unchanged when the game moves the entire shop sideways on a narrow screen.
+func shopShift(p patch, cx, y, dy int, s float64) int {
+	left, right := cx, cx
+	for x := cx - int(180*s); x <= cx+int(180*s); x++ {
+		if p.railPixel(x, y, dy) {
+			left = min(left, x)
+			right = max(right, x)
+		}
+	}
+	width := float64(right-left+1) / s
+	if width < 258 || width > 280 {
+		return 0
+	}
+	shift := (left+right+1)/2 - cx
+	if shift >= -3 && shift <= 3 {
+		return 0
+	}
+	return shift
 }
 
 func shopScroll(p patch, w, h int) shelf {
@@ -24,10 +46,13 @@ func shopScroll(p patch, w, h int) shelf {
 	}
 	for _, offset := range []float64{606, 455} {
 		cx := w/2 + int(offset*s)
-		_, top := p.rail(cx, int(145*s), int(118*s), max(5, int(7*s)))
+		dy := max(5, int(7*s))
+		y, top := p.rail(cx, int(145*s), int(118*s), dy)
 		if top < 20 {
 			continue
 		}
+		shift := shopShift(p, cx, y, dy, s)
+		cx += shift
 		var r, g, b int
 		for _, dx := range []int{-91, -79, -59, 59, 79, 91} {
 			u, v, k := p.pixel(cx+int(float64(dx)*s), int(234*s))
@@ -46,9 +71,9 @@ func shopScroll(p patch, w, h int) shelf {
 		case r > b+180 && g > b+150 && r > g:
 			tier = 4
 		default:
-			return shelf{open: true}
+			return shelf{open: true, shift: shift}
 		}
-		return shelf{open: true, slot: box{cx - int(131*s), int(155 * s), int(262 * s), int(122 * s)}, tier: tier}
+		return shelf{open: true, shift: shift, slot: box{cx - int(131*s), int(155 * s), int(262 * s), int(122 * s)}, tier: tier}
 	}
 	return shelf{open: true}
 }

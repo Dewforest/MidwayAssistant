@@ -43,7 +43,17 @@ function identify(m,raw,lines){
   const text=lines.join(' ').replace(/傳奇/g,'传奇').replaceAll('強化','强化');
   const title=lines[0]||'';
   if(raw.tier){
-    const target=raw.skill||raw.relic||Object.keys(m.H.skills).find(s=>title.includes(s));
+    let target=raw.skill||raw.relic||Object.keys(m.H.skills).find(s=>title.includes(s));
+    // A shared upgrade prints the second stance beneath the two stats.
+    // Require two distinct matching characters in each of its two names.
+    if(!target&&lines.length===4){
+      const matches=(name,line)=>new Set([...name].filter(c=>line.includes(c))).size>=2;
+      const pairs=Object.keys(m.H.skills).filter(name=>matches(name,title)&&m.H.skills[name].terms.some(id=>{
+        const [first,second]=m.A[id].target.split(' / ');
+        return first===name&&second&&matches(second,lines[3]);
+      }));
+      if(pairs.length===1)target=pairs[0];
+    }
     return target?readTerm(m,target,text,raw.tier):null;
   }
   if(raw.pack===3||raw.pack===4)return {id:'pack'+raw.pack};

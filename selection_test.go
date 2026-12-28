@@ -126,6 +126,9 @@ func TestSelectionFrame(t *testing.T) {
 			if got != "kez" {
 				t.Errorf("selection %dp: %q, want kez, not hovered crystal_maiden", h, got)
 			}
+			if selectionNames(imagePatch(img, selectionNameArea(h), w, h), h) == nil {
+				t.Errorf("missing selection title at %dp", h)
+			}
 			clear(f.portraits.bgra)
 			if a.selectionHero(f, panel) != "" {
 				t.Fatal("accepted missing team portrait")

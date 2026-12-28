@@ -9,6 +9,23 @@ func selectionPanel(h int) patch {
 	return patch{x: int(10 * s), y: int(402 * s), w: int(328*s) + 1, h: int(122*s) + 1}
 }
 
+func selectionNameArea(h int) patch {
+	s := float64(h) / 1080
+	return patch{x: int(48 * s), y: int(122 * s), w: int(290 * s), h: int(58 * s)}
+}
+
+func selectionNames(p patch, h int) *[2][]byte {
+	s := float64(h) / 1080
+	var names [2][]byte
+	for i, zoom := range []float64{1, .92} {
+		names[i] = hudStrip(p, 177*s, 154*s, 246*s, 36*s, zoom/s, hudCaption)
+		if names[i] == nil {
+			return nil
+		}
+	}
+	return &names
+}
+
 func (a atlas) selectionHero(f frame, panel patch) string {
 	if f.height < 480 || len(panel.bgra) == 0 || len(f.portraits.bgra) == 0 {
 		return ""
@@ -70,6 +87,7 @@ func (a atlas) selectionHero(f frame, panel patch) string {
 
 type selection struct {
 	hero    string
+	names   *[2][]byte
 	confirm box
 	sampled time.Time
 	down    bool

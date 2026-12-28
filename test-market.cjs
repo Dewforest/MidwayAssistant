@@ -28,7 +28,7 @@ async function replay(){
     const results={};
     for(const [name,raw] of Object.entries(samples)){
       results[name]=await parse(heroByFrame[name.split('-')[0]],raw);
-      if(raw.open&&name.endsWith('-1080')){
+      if(raw.open){
         const missing=await parse(heroByFrame[name.split('-')[0]],{...raw,gold:null,offers:[]});
         results[name].corner=missing.gold;
       }
@@ -38,7 +38,7 @@ async function replay(){
   },{worker,source,data,market,samples,heroByFrame});
  }finally{await browser.close()}
 }
-const {parseMarket,shopAdvice,emptyRun,model,planBuild}=new Function('D','MarketData','readStrips','StrategyData',source+'\nreturn {parseMarket,shopAdvice,emptyRun,model,planBuild};')(data,market,async rows=>rows.map(r=>Array.isArray(r)?r:[]),require('./strategy.json'));
+const {parseMarket,shopAdvice,emptyRun,model,planBuild,identify}=new Function('D','MarketData','readStrips','StrategyData',source+'\nreturn {parseMarket,shopAdvice,emptyRun,model,planBuild,identify};')(data,market,async rows=>rows.map(r=>Array.isArray(r)?r:[]),require('./strategy.json'));
 async function validate(){
  const hero='lina',s=emptyRun(hero),m=model(data,s);
  const expected={slots:['item_boots','','','','',''],hover:0,open:false,rows:[
@@ -101,9 +101,32 @@ async function validate(){
  assert(!piece().id);
  const missing=await parseMarket(hero,{open:true,slots:expected.slots,gold:['0'],hudGold:['2,300']});
  assert.equal(missing.gold,0);
+ const uncertain=await parseMarket(hero,{open:true,slots:[],small:true,gold:['9321'],hudGold:['932'],offers:[
+   {kind:'part',title:['秘银锤'],price:['1,600']},
+   {kind:'part',title:['恶魔刀锋'],id:'item_gloves',price:['450']},
+   {kind:'sale',title:['圣化护服'],price:['1,950'],check:['1,050']},
+   {kind:'sale',hint:'item_dagon_4',price:['5,920'],check:['5920'],discount:['-20%折扣']},
+   {kind:'sale',hint:'item_dagon_4',price:['5,920'],check:['5920']},
+   {kind:'part',title:['已拥有'],price:['250']}
+ ]});
+ assert.equal(uncertain.gold,undefined);
+ assert.deepEqual(uncertain.items.map(o=>[o.id,o.price]),[['item_mithril_hammer',1600],['item_consecrated_wraps',undefined],['item_dagon_5',5920]]);
+ const ks={...emptyRun('kez',5),round:11,owned:['se-61']},km=model(data,ks);
+ const scroll=['回重新','COOLDOWN:-12%','MANACOST:-6%','天冲'];
+ assert.deepEqual(identify(km,{tier:2},scroll),{id:'hs-78',tier:2});
+ assert.equal(identify(km,{tier:2},[...scroll.slice(0,3),'渡鸦之纱']),null);
+ const shop=await parseMarket('kez',{open:true,slots:[],gold:['1,425'],lives:1,life:['800'],offers:[
+    {kind:'part',id:'item_demon_edge',price:['2,200']},
+    {kind:'part',id:'item_buckler',adjusted:true,price:['675'],addon:{tier:1,target:'天隼冲击',text:['天华冲击','持续时间：+0.75']}},
+    {kind:'part',id:'item_ring_of_basilius',price:['425'],curse:true},
+ ]});
+ const ksAdvice=shopAdvice(km,ks,planBuild(km,ks),shop);
+ assert.equal(ksAdvice.id,'item_buckler');
+ assert.equal(ksAdvice.after,750);
+ assert.match(ksAdvice.why,/补命还差 50 金/);
 
  const captures=await replay();
- let confirmed=0;
+ let confirmed=0,priced=0,expectedCount=0;
  for(const [key,value] of Object.entries(captures)){
    const [name,h]=key.split('-');
    const amounts={'054033':[1538,680],'182128':[932,500],'183253':[5686,800]};
@@ -113,12 +136,20 @@ async function validate(){
      if(+h>=1080)assert.equal(value.lifeCost,amounts[name][1],key);
      else assert.equal(value.lifeCost,undefined,key);
      const prices={
-       '054033':{black_king_bar:4550,ogre_axe:1500,falcon_blade:1625,blades_of_attack:700,fluffy_hat:500,sobi_mask:175,dagon:3000,point_booster:1200,crown:450,wizard_hat:250,power_treads:1038,gloves:700,belt_of_strength:338,aghanims_shard:1050},
-       '182128':{maelstrom:2950,gloves:450,kaya:2160,robe:360,arcane_boots:1250,ring_of_basilius:425,wizard_hat:500,falcon_blade:900},
+       '054033':{black_king_bar:4550,mithril_hammer:1600,ogre_axe:1500,falcon_blade:1625,blades_of_attack:700,fluffy_hat:500,sobi_mask:175,dagon:3000,point_booster:1200,crown:450,wizard_hat:250,power_treads:1038,gloves:700,belt_of_strength:338,aghanims_shard:1050,consecrated_wraps:1950},
+       '182128':{maelstrom:2950,mithril_hammer:1600,gloves:450,kaya:2160,staff_of_wizardry:1250,robe:360,arcane_boots:1250,ring_of_basilius:425,wizard_hat:500,falcon_blade:900},
        '183253':{force_staff:2145,staff_of_wizardry:1000,fluffy_hat:195,wind_waker:4200,mystic_staff:2800,vampire_fangs:1850,lifesteal:900,voodoo_mask:650,yasha:2500,blade_of_alacrity:1250,boots_of_elves:700,blink:1755},
      };
-     for(const item of value.items)if(item.price!==undefined)assert.equal(item.price,prices[name][item.id.slice(5)],key+' '+item.name);
-     if(+h===1080&&name!=='182128')assert.equal(value.corner,amounts[name][0]);
+     const equipment=value.items.filter(o=>o.id.startsWith('item_'));
+     const actual=new Map(equipment.map(o=>[o.id.slice(5),o.price]));
+     assert.equal(actual.size,equipment.length,key);
+     for(const [id,v] of actual)if(v!==undefined)assert.equal(v,prices[name][id],key+' '+id);
+     for(const [id,price] of Object.entries(prices[name])){
+       expectedCount++;
+       if(actual.get(id)===price)priced++;
+       else if(+h>=1080||['mithril_hammer','staff_of_wizardry'].includes(id))assert.fail(key+' missing '+id);
+     }
+     assert.equal(value.corner,amounts[name][0],key+' HUD balance');
      const [diff,round,owned]={'054033':[5,3,['se-4']],'182128':[1,2,['se-40']],'183253':[5,14,['se-25','se-58']]}[name];
      const state={...emptyRun(heroByFrame[name],diff),round,owned,items:value.equipment};
      if(round===14)state.gear=['神杖','魔晶'];
@@ -151,6 +182,8 @@ async function validate(){
    }
  }
  assert.equal(confirmed,12);
+ assert(priced>=148);
+ console.log('PASS:',priced+'/'+expectedCount,'reference equipment prices and all mirrored/corner balances');
  console.log('PASS: 12/12 shelf recommendations plus 12/12 missing-balance cases, HUD gold, remaining budget, shop targets, socket and inventory tests.');
 }
 validate().catch(e=>{console.error(e);process.exitCode=1});
