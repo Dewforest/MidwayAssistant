@@ -11,7 +11,6 @@ func hudAreas(w, h int) []patch {
 	return []patch{
 		area(12*s, 54, 35, 39),
 		area(float64(w)/2-140*s, 6, 280, 83),
-		area(float64(w)/2-242*s, 889, 402, 51),
 		area(float64(w)/2-390*s, 7, 780, 264),
 	}
 }
@@ -129,7 +128,8 @@ func hudGear(p patch, x, s float64) []string {
 	return out
 }
 
-func (a atlas) hudBar(hero string, f frame, plus patch, s float64) ([]hudSlot, []string) {
+func (a atlas) hudBar(hero string, f frame) ([]hudSlot, []string) {
+	s := float64(f.height) / 1080
 	best := 1
 	var bar []hudSlot
 	var gear []string
@@ -152,7 +152,7 @@ func (a atlas) hudBar(hero string, f frame, plus patch, s float64) ([]hudSlot, [
 		for i := range slots {
 			x := x0 + 65.3*float64(i)*s
 			b := &slots[i]
-			b.Plus = hudPlus(plus, x, s)
+			b.Plus = hudPlus(f.bar, x, s)
 			b.Three = hudPips(f.bar, x, s, 3, b.Plus)
 			b.Four = hudPips(f.bar, x, s, 4, b.Plus)
 			if hero == "invoker" {
@@ -286,21 +286,21 @@ func hudResult(p patch, s float64) []byte {
 	return out
 }
 
-func (a atlas) readHUD(hero string, f frame, parts []patch) any {
-	var v hudData
-	if len(parts) != 4 || f.height < 480 {
-		return v
-	}
-	s := float64(f.height) / 1080
-	v.Result = hudResult(parts[3], s)
-	if len(parts[0].bgra) == 0 || len(parts[1].bgra) == 0 || len(parts[2].bgra) == 0 {
-		return v
-	}
+func (a atlas) readHUD(f frame) (detection, hudData) {
 	me, team := a.detectTeam(f, true)
-	if me.Hero == "" || me.Hero != hero {
-		return v
+	v := hudData{Team: team}
+	if me.Hero != "" {
+		v.Bar, v.Gear = a.hudBar(me.Hero, f)
 	}
-	v.Team = team
+	return me, v
+}
+
+func (v *hudData) readLabels(f frame, parts []patch) {
+	s := float64(f.height) / 1080
+	v.Result = hudResult(parts[2], s)
+	if len(parts[0].bgra) == 0 || len(parts[1].bgra) == 0 {
+		return
+	}
 	v.Digit = hudDifficulty(parts[0], 28*s, 72*s, s)
 	v.Stage = hudStrip(parts[1], float64(f.width)/2, 79*s, 132*s, 16*s, 2.04/s, hudCaption)
 	if len(v.Stage) > 0 && s <= 1 {
@@ -310,6 +310,4 @@ func (a atlas) readHUD(hero string, f frame, parts []patch) any {
 	if len(v.Stage) == 0 {
 		v.Title = hudStrip(parts[1], float64(f.width)/2, 33*s, 196*s, 40*s, .94/s, hudCaption)
 	}
-	v.Bar, v.Gear = a.hudBar(hero, f, parts[2], s)
-	return v
 }

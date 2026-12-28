@@ -18,7 +18,9 @@ func TestHUDSuppression(t *testing.T) {
 		p := &parts[i]
 		p.bgra = make([]byte, p.w*p.h*4)
 	}
-	raw, err := json.Marshal(a.readHUD("lina", f, parts))
+	_, hud := a.readHUD(f)
+	hud.readLabels(f, parts)
+	raw, err := json.Marshal(hud)
 	if err != nil || string(raw) != "{}" {
 		t.Fatalf("black screen %v %s", err, raw)
 	}
@@ -29,10 +31,11 @@ func TestHUDSuppression(t *testing.T) {
 	if hudDifficulty(parts[0], 28, 72, 1) != nil {
 		t.Fatal("ignored shield color")
 	}
-	if hudPlus(parts[2], 818, 1) {
+	f.bar.bgra = make([]byte, f.bar.w*f.bar.h*4)
+	if hudPlus(f.bar, 818, 1) {
 		t.Fatal("invented a skill point")
 	}
-	if len(hudGear(parts[2], 1070, 1)) != 0 {
+	if len(hudGear(f.bar, 1070, 1)) != 0 {
 		t.Fatal("invented gear")
 	}
 }
@@ -102,7 +105,11 @@ func TestHUDScenes(t *testing.T) {
 			for i := range parts[:len(parts)-1] {
 				parts[i] = imagePatch(img, parts[i], w, h)
 			}
-			data := a.readHUD(tc.hero, frame, parts).(hudData)
+			me, data := a.readHUD(frame)
+			if me.Hero != tc.hero {
+				t.Fatalf("wrong HUD owner: %+v", me)
+			}
+			data.readLabels(frame, parts)
 			key := fmt.Sprintf("%s-%d", tc.name, h)
 			examples[key] = data
 			if len(data.Team) < 2 || len(data.Bar) != 4 || len(data.Digit) == 0 || len(data.Stage) == 0 {
@@ -128,8 +135,9 @@ func TestHUDScenes(t *testing.T) {
 			if tc.gear && !slices.Equal(data.Gear, []string{"神杖", "魔晶"}) || !tc.gear && len(data.Gear) != 0 {
 				t.Errorf("%s gear %v", key, data.Gear)
 			}
-			if other := a.readHUD("lina", frame, parts).(hudData); len(other.Bar) > 0 || len(other.Gear) > 0 {
-				t.Fatal("accepted stale hero")
+			clear(frame.portraits.bgra)
+			if _, other := a.readHUD(frame); len(other.Bar) > 0 || len(other.Gear) > 0 {
+				t.Fatal("accepted a skill bar without the player's portrait")
 			}
 		}
 	}

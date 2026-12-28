@@ -14,6 +14,7 @@ type tooltip struct {
 	hwnd, game uintptr
 	seq        uint64
 	line, why  string
+	hero       string
 	shop       bool
 }
 
@@ -96,6 +97,21 @@ func (t *tooltip) display(seq uint64, line, why string) bool {
 	if seq == 0 || seq != t.seq {
 		return false
 	}
+	return t.present(line, why)
+}
+func (t *tooltip) skill(hero, line, why string) bool {
+	// The same strip is owned by the current reward until its closing event.
+	if t.seq != 0 || hero == "" || hero != t.hero {
+		return false
+	}
+	if line == "" {
+		t.hide()
+		return true
+	}
+	t.shop = false
+	return t.present(line, why)
+}
+func (t *tooltip) present(line, why string) bool {
 	hwnd, _, _ := foreground.Call()
 	if hwnd == 0 || hwnd != t.game || !isDota(hwnd) {
 		return false
@@ -111,7 +127,9 @@ func (t *tooltip) display(seq uint64, line, why string) bool {
 	height := max(int32(57), area.bottom*74/1080)
 	t.line, t.why = line, why
 	top := area.bottom * 105 / 1080
-	if t.shop {
+	if t.seq == 0 {
+		top = area.bottom * 151 / 1080
+	} else if t.shop {
 		top = 6
 	}
 	ok, _, _ := setPos.Call(t.hwnd, ^uintptr(0), uintptr(origin.x+(area.right-width)/2), uintptr(origin.y+top), uintptr(width), uintptr(height), 0x0050)

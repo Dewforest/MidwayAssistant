@@ -145,7 +145,8 @@ function nextPoint(m,s,focus,follow) {
   const shown=explicit.find(n=>slot(n)===best)||visible[best]||early.find(r=>slot(r.early)===best)?.early||best;
   if(!ready&&!explicit.length)return result(shown,'开局参考 · 等待技能等级');
   const earlyPoint=unlocked&&priorities.slice(0,unlocked).includes(best);
-  const note=earlyPoint?'纪念品可提前解锁':spent<10?'按通关加点和已学等级':'按后续加点分布与可学等级';
+  const note=earlyPoint?'纪念品可提前解锁':explicit.length&&trainable.length===1?'当前仅此技能可学':
+    H.skills[best].role==='ultimate'?'优先升级大招':spent<10?'按通关加点和已学等级':'按后续加点分布与可学等级';
   const rank=levels[best];
   return result(shown,(rank==null?'可加点':rank+' → '+(rank+1)+' 级')+' · '+note,true);
 }

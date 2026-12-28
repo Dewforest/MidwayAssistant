@@ -21,12 +21,17 @@ function shopPanel(){
     ${market.lives===1?`<small class="lastLife">仅剩 1 条命${market.lifeCost?' · 补命 '+num(market.lifeCost)+' 金':''}</small>`:''}
     </section>`;
 }
+function pointDetail(){
+  if(picking)return '难度 '+M.statsDifficulty+' · 通关局首点参考';
+  const slot=skillSlots[plan.next];
+  return (slot?'技能栏第 '+slot+' 格 · ':'')+plan.skillNote;
+}
 function coachPanel(){
   const next=plan.next;
-  const label=plan.skillReady?(S.levelUp?'可升级':'下一点'):'加点参考';
+  const label=picking?'开局先学':plan.skillReady?(S.levelUp?'现在学':'下一点'):'加点参考';
   const difficulty=plan.cohort;
   const early=S.owned.find(id=>R[id].early===plan.focus);
-  const status=S.result?(S.result==='win'?'通关':'未通关'):S.stage?'第 '+S.round+' 关 · '+S.stage:'第 '+S.round+' 关';
+  const status=picking?'选人阶段':S.result?(S.result==='win'?'通关':'未通关'):S.stage?'第 '+S.round+' 关 · '+S.stage:'第 '+S.round+' 关';
   const held=Object.entries(S.confirmed||{});
   return `<section class="coach panel">
     <div class="coachTop">
@@ -37,9 +42,9 @@ function coachPanel(){
       </div>
     </div>
     <div class="suggestions">
-      <button class="point" ${next?action('skill',next):'disabled'}>
+      <button class="point ${picking||S.levelUp&&plan.skillReady?'learnNow':''}" ${next?action('skill',next):'disabled'}>
         ${next?icon(H.skills[next].icon):svg('skill',24)}
-        <span><b>${label} · ${esc(next||'等待技能栏')}</b><small>${esc(plan.skillNote)}</small></span>
+        <span><b>${label} · ${esc(next||'等待技能栏')}</b><small>${esc(pointDetail())}</small></span>
       </button>
       <div class="priority"><small>${esc(plan.phase)}优先强化</small>
       ${plan.terms.slice(0,2).map(id=>`<button ${action('term',id)} title="${esc(A[id].target+' · '+shortTerm(A[id]))}">${icon(termIcon(id))}<span>${esc(A[id].target+' · '+shortTerm(A[id]))}</span></button>`).join('')}</div>

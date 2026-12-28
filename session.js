@@ -53,10 +53,26 @@ function freshRun(){
 }
 let sceneGeneration=0,sceneBusy=false,lastHUD={},lastMarket={},market={},shopReadout=null,sceneError='';
 let spokenSkill='',spokenShop='',startSeen=false;
+let lastSkills={},skillSlots={},shownSkill='';
+function skillTip(line='',note=''){
+  if(!window.mwSkillTip)return;
+  const key=line?JSON.stringify([S.hero,line,note]):'';
+  if(key===shownSkill)return;
+  shownSkill=key;
+  window.mwSkillTip(S.hero,line,note).then(ok=>{
+    if(!ok&&shownSkill===key)shownSkill='';
+  }).catch(()=>{shownSkill='';popupWarning=true});
+}
+function clearSkills(){
+  skillTip();
+  lastSkills={};skillSlots={};spokenSkill='';
+  delete S.upgradeable;
+  delete S.levelUp;
+}
 function resetScene(){
   sceneGeneration++;sceneBusy=false;
   lastHUD={};lastMarket={};market={};shopReadout=null;sceneError='';
-  spokenSkill='';spokenShop='';startSeen=false;
+  clearSkills();spokenShop='';startSeen=false;
 }
 function beginRun(opening){
   if(opening&&S.openingPending&&!S.result&&S.round===1){
@@ -161,20 +177,47 @@ function foldHUD(h){
       S.gear.push(id);addEvent('解锁',id);
     }
   }
+}
+// The bar is sampled independently of slow OCR and of card/shop decisions.
+// A transient covered slot must not erase a level or create a second voice cue.
+window.mwSkills=(hero,bar,blocked=false)=>{
+  if(!auto||scanState!=='matched'||matched!==hero||S.hero!==hero||S.result)return;
+  const slots={};
+  const h=hudRanks(H.skills,bar||[],slots);
   const learned=[];
+  let changed=false;
   for(const [name,n] of Object.entries(h.levels||{})){
     const cap=H.skills[name]?.levels;
     const extra=S.owned.some(r=>R[r].cap&&R[r].early===name)?1:0;
-    if(!cap||!Number.isInteger(n)||n<0||n!==lastHUD.levels?.[name]||n>cap+extra||(S.levels[name]??-1)>=n)continue;
+    if(!cap||!Number.isInteger(n)||n<0||n!==lastSkills.levels?.[name]||n>cap+extra||(S.levels[name]??-1)>=n)continue;
     if(n>0)learned.push(name+' '+n+' 级');
     S.levels[name]=n;
+    changed=true;
   }
   if(learned.length)addEvent('技能',learned.join(' · '));
-  const skills=h.levelUp&&steady('upgradeable')?h.upgradeable.filter(n=>H.skills[n]):[];
+  const skills=h.levelUp&&sameValue(h.upgradeable,lastSkills.upgradeable)?h.upgradeable:[];
+  const refresh=changed||!sameValue(skills,S.upgradeable||[])||!sameValue(slots,skillSlots);
+  if(h.levelUp===false&&lastSkills.levelUp===false)spokenSkill='';
+  lastSkills=h;skillSlots=slots;
   S.levelUp=skills.length>0;
   if(S.levelUp)S.upgradeable=skills;
   else delete S.upgradeable;
-}
+  if(refresh){
+    sync();
+    if(changed)save();
+    if(tab==='run'&&!modal)render();else updateDock();
+  }
+  if(blocked||pending&&!pending.closed||!S.levelUp||!plan.skillReady||!plan.next){
+    skillTip();return;
+  }
+  const next=plan.next;
+  skillTip('现在学 · '+next,pointDetail());
+  const cue=next+' '+S.levels[next];
+  if(cue!==spokenSkill){
+    spokenSkill=cue;
+    say('下一点，'+next);
+  }
+};
 function acceptScene(h,row,ending){
   const before=JSON.stringify(S),oldMarket=JSON.stringify(market);
   if(h.start&&lastHUD.start&&!startSeen){
@@ -200,6 +243,7 @@ function acceptScene(h,row,ending){
     }
     if((h.result==='win'||h.result==='loss')&&h.result===lastHUD.result&&S.startedAt){
       S.result=h.result;
+      clearSkills();
       addEvent('结算',S.result==='win'?'通关':'未通关');
       market={};
     }
@@ -220,10 +264,7 @@ function acceptScene(h,row,ending){
     if(shopReadout.id&&shopReadout.id!==spokenShop){
       spokenShop=shopReadout.id;say(shopReadout.title);
     }
-  }else if(S.levelUp&&plan.skillReady&&plan.next){
-    const message='下一点，'+plan.next;
-    if(message!==spokenSkill){spokenSkill=message;say(message)}
-  }else spokenSkill='';
+  }
 }
 window.mwScene=async(hero,hud,input,ending=false)=>{
   if(!auto||sceneBusy||!hero||matched!==hero||hero!==S.hero)return;

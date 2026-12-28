@@ -11,7 +11,7 @@ function hudRound(text){
   if(/(?:^|:)安可$/.test(s))return {round:15,stage:'安可'};
   if(/(?:法师之巅|第16关)$/.test(s))return {round:16,stage:'法师之巅'};
 }
-function hudRanks(skills,bar){
+function hudRanks(skills,bar,slots={}){
   const main=n=>skills[n]?.role==='basic'||skills[n]?.role==='ultimate';
   const layout=Object.keys(skills).filter(main);
   // A cooldown overlay can cover a spell. Use fixed positions only if two
@@ -23,6 +23,7 @@ function hudRanks(skills,bar){
   for(const [i,b] of bar.entries()){
     const name=fixed?layout[i]:b.name;
     if(!main(name)||skills[name].levels<3)continue;
+    slots[name]=i+1;
     const max=skills[name].levels;
     if(max===9&&!['冰','雷','火'].includes(name))continue;
     let points=max===9?b.nine:max===3?b.three:b.four;

@@ -185,7 +185,7 @@ func TestSignedRelease(t *testing.T) {
 	}
 	current := appVersion
 	defer func() { appVersion = current }()
-	appVersion = "2.4.1"
+	appVersion = "2.5.0"
 	next, err := fetchUpgrade(t.Context(), appVersion, releaseKey(), fetch, func(v string) { t.Log("downloading", v) })
 	if err != nil || next == nil {
 		t.Fatalf("release unavailable: %v", err)

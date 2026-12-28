@@ -13,6 +13,8 @@
 .point{text-align:left}
 .point img{width:46px;height:46px;border:1px solid #536a7b}
 .point b{font-size:15px}
+.point.learnNow{background:#183633;border-radius:8px;padding:9px 12px;border:1px solid #377365}
+.point.learnNow small{color:#b7d8d0}
 .point small,.priority small,.targets small{display:block;line-height:1.55;margin:2px 0}
 .point:hover b,.priority button:hover{color:var(--gold)}
 .priority{flex:1.2}

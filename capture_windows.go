@@ -95,12 +95,15 @@ func (p *patch) read(screen, dc uintptr, origin point) bool {
 
 type gameFrame struct {
 	frame
+	me                      detection
+	hud                     hudData
+	selection               string
 	center, inventory, shop patch
 	origin                  point
 	hwnd                    uintptr
 }
 
-func sampleDota() (gameFrame, string) {
+func (a atlas) sampleDota(inGame bool) (gameFrame, string) {
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
 	hwnd, _, _ := foreground.Call()
@@ -109,9 +112,9 @@ func sampleDota() (gameFrame, string) {
 	}
 	var origin point
 	var area rect
-	a, _, _ := clientBounds.Call(hwnd, uintptr(unsafe.Pointer(&area)))
+	ok, _, _ := clientBounds.Call(hwnd, uintptr(unsafe.Pointer(&area)))
 	b, _, _ := toDesktop.Call(hwnd, uintptr(unsafe.Pointer(&origin)))
-	if a == 0 || b == 0 || area.bottom < 480 || area.right < area.bottom || area.bottom > 8640 {
+	if ok == 0 || b == 0 || area.bottom < 480 || area.right < area.bottom || area.bottom > 8640 {
 		return gameFrame{}, "unavailable"
 	}
 	f := gameFrame{frame: regions(int(area.right), int(area.bottom)), origin: origin, hwnd: hwnd}
@@ -128,7 +131,19 @@ func sampleDota() (gameFrame, string) {
 		return gameFrame{}, "unavailable"
 	}
 	defer deleteDC.Call(dc)
-	if !f.portraits.read(screen, dc, origin) || !f.bar.read(screen, dc, origin) || !f.center.read(screen, dc, origin) || !f.inventory.read(screen, dc, origin) || !f.shop.read(screen, dc, origin) {
+	if !f.portraits.read(screen, dc, origin) || !f.bar.read(screen, dc, origin) {
+		return gameFrame{}, "unavailable"
+	}
+	f.me, f.hud = a.readHUD(f.frame)
+	if f.me.Hero == "" {
+		details := selectionPanel(f.height)
+		if !details.read(screen, dc, origin) {
+			return gameFrame{}, "unavailable"
+		}
+		f.selection = a.selectionHero(f.frame, details)
+	}
+	// Do not copy the large card area on the selection or loading screens.
+	if f.selection == "" && (inGame || f.me.Hero != "") && (!f.center.read(screen, dc, origin) || !f.inventory.read(screen, dc, origin) || !f.shop.read(screen, dc, origin)) {
 		return gameFrame{}, "unavailable"
 	}
 	current, _, _ := foreground.Call()
@@ -202,8 +217,10 @@ func (sceneAtlas atlas) scenePayload(f gameFrame, hero string, sh shelf, ending 
 	if !ending && (hover < 0 || hoverSlot() == hover) {
 		market = sceneAtlas.readMarket(hero, f.frame, m, sh, hover)
 	}
-	hud := sceneAtlas.readHUD(hero, f.frame, h)
-	payload, _ := json.Marshal([]any{hero, hud, market, ending})
+	// Skill slots go to the UI immediately, independently of text recognition.
+	f.hud.Bar = nil
+	f.hud.readLabels(f.frame, h)
+	payload, _ := json.Marshal([]any{hero, f.hud, market, ending})
 	return payload
 }
 
@@ -212,6 +229,8 @@ func watchGame(w webview.WebView, enabled *atomic.Bool, stop <-chan struct{}) {
 	var stable consensus
 	var previous reading
 	var state table
+	var draft selection
+	var pickedAt time.Time
 	var game uintptr
 	var origin point
 	var lastGood time.Time
@@ -224,6 +243,33 @@ func watchGame(w webview.WebView, enabled *atomic.Bool, stop <-chan struct{}) {
 	timer := time.NewTimer(0)
 	defer timer.Stop()
 	swapped, _, _ := user32.NewProc("GetSystemMetrics").Call(23)
+	notify := func(out reading) {
+		if previous == out {
+			return
+		}
+		previous = out
+		payload, _ := json.Marshal(out)
+		hwnd := game
+		w.Dispatch(func() {
+			if !enabled.Load() {
+				return
+			}
+			if tip.seq == 0 && (out.Hero == "" || out.Hero != tip.hero) {
+				tip.hide()
+			}
+			tip.game, tip.hero = hwnd, out.Hero
+			w.Eval("window.mwDetected?.(" + string(payload) + ")")
+		})
+	}
+	trackClicks := func(active bool) {
+		if active && mouse == nil {
+			polls.Reset(10 * time.Millisecond)
+			mouse = polls.C
+		} else if !active && mouse != nil {
+			polls.Stop()
+			mouse = nil
+		}
+	}
 	send := func(ev tableEvent) {
 		payload, _ := json.Marshal(ev)
 		hwnd := game
@@ -233,6 +279,7 @@ func watchGame(w webview.WebView, enabled *atomic.Bool, stop <-chan struct{}) {
 			}
 			switch ev.Type {
 			case "offer":
+				tip.hide()
 				tip.game = hwnd
 				tip.seq = ev.Seq
 				tip.shop = ev.Scroll != nil
@@ -243,10 +290,8 @@ func watchGame(w webview.WebView, enabled *atomic.Bool, stop <-chan struct{}) {
 		})
 	}
 	suspend := func() {
-		if mouse != nil {
-			polls.Stop()
-			mouse = nil
-		}
+		trackClicks(false)
+		draft = selection{}
 		if state.opened {
 			send(tableEvent{Type: "cancel", Seq: state.seq, Hero: state.hero})
 		}
@@ -267,17 +312,29 @@ func watchGame(w webview.WebView, enabled *atomic.Bool, stop <-chan struct{}) {
 				suspend()
 				continue
 			}
-			// Limit mouse sampling to reward panels and the shop scroll.
+			// Only the selection button, reward panel and scroll use pointer input.
 			pressed, _, _ := button.Call(1 + swapped)
 			down := pressed&0x8000 != 0
-			if down && !state.down {
+			if down && !state.down && !draft.down {
 				var pos point
 				ok, _, _ := cursor.Call(uintptr(unsafe.Pointer(&pos)))
 				if ok != 0 {
-					state.mouse(int(pos.x-origin.x), int(pos.y-origin.y), true, time.Now())
+					x, y := int(pos.x-origin.x), int(pos.y-origin.y)
+					if draft.hero != "" {
+						var current point
+						at, _, _ := toDesktop.Call(game, uintptr(unsafe.Pointer(&current)))
+						if at != 0 && current == origin {
+							if pick := draft.press(x, y, true, time.Now()); pick != "" {
+								pickedAt = time.Now()
+								notify(reading{detection: detection{Hero: pick}, Status: "picked"})
+							}
+						}
+					} else {
+						state.mouse(x, y, true, time.Now())
+					}
 				}
 			} else if !down {
-				state.down = false
+				state.down, draft.down = false, false
 			}
 		case <-timer.C:
 			if !enabled.Load() {
@@ -286,49 +343,77 @@ func watchGame(w webview.WebView, enabled *atomic.Bool, stop <-chan struct{}) {
 				timer.Reset(450 * time.Millisecond)
 				continue
 			}
-			f, status := sampleDota()
+			f, status := atlas.sampleDota(state.hero != "")
 			out := reading{Status: status}
 			if status != "scanning" {
 				suspend()
 				lastHero = ""
-				timer.Reset(550 * time.Millisecond)
+				timer.Reset(300 * time.Millisecond)
 			} else {
 				timer.Reset(215 * time.Millisecond)
 				if game != f.hwnd {
 					suspend()
+					lastHero = ""
+					previous = reading{}
 				}
 				game, origin = f.hwnd, f.origin
-				out.detection = atlas.detect(f.frame)
+				if f.selection != "" {
+					if state.hero != "" {
+						suspend()
+					}
+					stable = consensus{}
+					lastHero = ""
+					draft.observe(f.selection, f.width, f.height, time.Now())
+					trackClicks(true)
+					if previous.Status != "picked" || time.Since(pickedAt) >= 2*time.Minute {
+						notify(reading{Status: "selecting"})
+					}
+					timer.Reset(100 * time.Millisecond)
+					continue
+				}
+				if draft.hero != "" {
+					draft = selection{}
+					trackClicks(false)
+				}
+				out.detection = f.me
 				if stable.accept(out.detection) {
 					if state.hero != "" && state.hero != out.Hero {
 						suspend()
+						stable = consensus{candidate: out.Hero, count: 2}
 					}
 					out.Status = "matched"
 					state.hero = out.Hero
 					lastHero = out.Hero
 					lastGood = time.Now()
 				} else if out.Hero != "" && state.hero != out.Hero {
+					timer.Reset(75 * time.Millisecond)
+					continue
+				} else if previous.Status == "picked" && time.Since(pickedAt) < 2*time.Minute {
 					continue
 				} else if time.Since(lastGood) > 4*time.Second {
 					suspend()
 				}
 			}
-			if out != previous {
-				previous = out
-				payload, _ := json.Marshal(out)
+			notify(out)
+			var l layout
+			var sh shelf
+			if state.hero != "" {
+				l = findCards(f.center, f.width, f.height)
+				if l == (layout{}) {
+					sh = shopScroll(f.shop, f.width, f.height)
+				}
+			}
+			if out.Status == "matched" {
+				payload, _ := json.Marshal([]any{out.Hero, f.hud.Bar, sh.open || l != (layout{}) || state.opened})
 				w.Dispatch(func() {
 					if enabled.Load() {
-						w.Eval("window.mwDetected?.(" + string(payload) + ")")
+						w.Eval("window.mwSkills?.(..." + string(payload) + ")")
 					}
 				})
 			}
 			if status == "scanning" && lastHero != "" && time.Since(lastScene) > 850*time.Millisecond && time.Since(lastGood) < 20*time.Second {
 				lastScene = time.Now()
 				ending := out.Status != "matched"
-				var sh shelf
-				if !ending {
-					sh = shopScroll(f.shop, f.width, f.height)
-				}
 				if payload := atlas.scenePayload(f, lastHero, sh, ending); len(payload) > 0 {
 					w.Dispatch(func() {
 						if enabled.Load() {
@@ -340,20 +425,12 @@ func watchGame(w webview.WebView, enabled *atomic.Bool, stop <-chan struct{}) {
 			if state.hero == "" {
 				continue
 			}
-			l := findCards(f.center, f.width, f.height)
-			var sh shelf
 			var current *card
-			if l == (layout{}) {
-				sh = shopScroll(f.shop, f.width, f.height)
-				if sh.tier > 0 {
-					c := atlas.scrollCard(state.hero, f.shop, sh, f.height)
-					current = &c
-				}
+			if sh.tier > 0 {
+				c := atlas.scrollCard(state.hero, f.shop, sh, f.height)
+				current = &c
 			}
-			if (l != (layout{}) || current != nil) && mouse == nil {
-				polls.Reset(10 * time.Millisecond)
-				mouse = polls.C
-			}
+			trackClicks(l != (layout{}) || current != nil)
 			owned := atlas.bag(state.hero, f.inventory, f.width, f.height)
 			events := state.update(l, sh, current, owned, time.Now())
 			if l != (layout{}) && !state.opened {
@@ -366,10 +443,6 @@ func watchGame(w webview.WebView, enabled *atomic.Bool, stop <-chan struct{}) {
 					event.panel = &result
 				}
 				send(event)
-			}
-			if l == (layout{}) && current == nil && mouse != nil {
-				polls.Stop()
-				mouse = nil
 			}
 		}
 	}

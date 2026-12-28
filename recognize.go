@@ -28,8 +28,8 @@ type patch struct {
 
 func regions(w, h int) frame {
 	scale := float64(h) / 1080
-	top := patch{x: int(144 * scale), y: 0, w: int(370*scale) + 1, h: int(78*scale) + 1}
-	bottom := patch{x: w/2 - int(240*scale), y: h - int(155*scale), w: int(455*scale) + 1, h: int(90*scale) + 1}
+	top := patch{x: int(112 * scale), y: 0, w: int(506*scale) + 1, h: int(78*scale) + 1}
+	bottom := patch{x: w/2 - int(244*scale), y: h - int(191*scale), w: int(459*scale) + 1, h: int(127*scale) + 1}
 	return frame{w, h, top, bottom}
 }
 func describe(rgb *[cells * 3]float32) descriptor {
@@ -152,12 +152,12 @@ type hit struct {
 	score, gap float64
 }
 
-func (a atlas) portrait(p patch, x, width, scale float64) hit {
+func (a atlas) portrait(p patch, x, y, width, scale float64) hit {
 	best := hit{}
 	values := make(map[string]float64, len(a.faces))
 	for _, dx := range []float64{0, -2, 2} {
 		for _, dy := range []float64{0, -1.7, 1.7} {
-			d := p.sample((x+dx)*scale, (7+dy)*scale, width*scale, width*9/16*scale, true)
+			d := p.sample((x+dx)*scale, (y+dy)*scale, width*scale, width*9/16*scale, true)
 			for hero, ref := range a.faces {
 				v := d.score(&ref)
 				if v > values[hero] {
@@ -226,10 +226,10 @@ func (a atlas) detectTeam(f frame, includeTeam bool) (detection, []string) {
 	// A 1080-high client uses 96 x 54 portrait art. The user's slot is 108%, allies are 80%.
 	for i := range large {
 		x := 160 + float64(i)*74.8
-		large[i] = a.portrait(f.portraits, x, 103.68, scale)
-		small[i] = a.portrait(f.portraits, x, 76.8, scale)
+		large[i] = a.portrait(f.portraits, x, 7, 103.68, scale)
+		small[i] = a.portrait(f.portraits, x, 7, 76.8, scale)
 		if i > 0 {
-			after[i] = a.portrait(f.portraits, x+26.88, 76.8, scale)
+			after[i] = a.portrait(f.portraits, x+26.88, 7, 76.8, scale)
 		}
 	}
 	// Compare each possible local slot to an equal-size spectator layout.

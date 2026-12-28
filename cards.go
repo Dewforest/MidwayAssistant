@@ -147,6 +147,14 @@ type panel struct {
 }
 
 func (p patch) icon(cx, cy, diam float64, refs map[string]descriptor, threshold float64) string {
+	best := p.matchIcon(cx, cy, diam, refs)
+	if best.score < threshold || best.gap < .084 {
+		return ""
+	}
+	return best.hero
+}
+
+func (p patch) matchIcon(cx, cy, diam float64, refs map[string]descriptor) hit {
 	best := hit{}
 	values := make(map[string]float64, len(refs))
 	for _, size := range []float64{1, .93, 1.08} {
@@ -164,15 +172,13 @@ func (p patch) icon(cx, cy, diam float64, refs map[string]descriptor, threshold 
 			}
 		}
 	}
-	if best.score < threshold {
-		return ""
-	}
+	best.gap = best.score
 	for id, v := range values {
-		if id != best.hero && v > best.score-.084 {
-			return ""
+		if id != best.hero {
+			best.gap = min(best.gap, best.score-v)
 		}
 	}
-	return best.hero
+	return best
 }
 
 // Question-mark packs have cyan punctuation on a saturated violet or gold seal.

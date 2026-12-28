@@ -184,6 +184,9 @@ func start() error {
 	if err = w.Bind("mwTip", tip.display); err != nil {
 		return err
 	}
+	if err = w.Bind("mwSkillTip", tip.skill); err != nil {
+		return err
+	}
 	subclass := windows.NewCallback(handleMessage)
 	installed, _, _ := common.NewProc("SetWindowSubclass").Call(hwnd, subclass, 1, 0)
 	if installed != 0 {

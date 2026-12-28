@@ -28,7 +28,11 @@ const hud=require('./sample-hud.json'),market=require('./sample-market.json'),ca
     const click=(act)=>p.locator('[data-act="'+act+'"]:visible').first().click();
     const detect=hero=>p.evaluate(hero=>mwDetected({status:'matched',hero,spells:3}),hero);
     const scene=key=>p.evaluate(async([h,row])=>{
-      await mwScene(S.hero,h,row);await mwScene(S.hero,h,row);
+      const {bar,...labels}=h||{};
+      for(let i=0;i<2;i++){
+        mwSkills(S.hero,bar,!!row?.shopOpen);
+        await mwScene(S.hero,labels,row);
+      }
       if(sceneError)throw Error(sceneError);
       return {difficulty:S.difficulty,round:S.round,items:S.items,team:S.teammates,next:plan.next,ready:plan.skillReady,gold:market.gold,title:shopReadout?.title,level:S.levels};
     },[hud[key],market[key]]);
@@ -101,7 +105,7 @@ const hud=require('./sample-hud.json'),market=require('./sample-market.json'),ca
     await scene('182344-2160');
     assert.equal(await p.evaluate(()=>said.filter(x=>x.text.includes('下一点，野地奇袭')).length),1);
     await shot('team24');
-    await p.evaluate(()=>acceptScene({},null,false));
+    await p.evaluate(()=>mwSkills(S.hero,[]));
     assert(await p.evaluate(()=>!S.levelUp&&!S.upgradeable&&S.levels['野地奇袭']===2));
     // Both clicks complete before OCR. Keep the results in game order.
     await p.evaluate(([a,b])=>{

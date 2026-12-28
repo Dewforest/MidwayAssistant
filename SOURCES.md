@@ -31,6 +31,10 @@ feeds.js 启动时先恢复每个来源的本机缓存，再检查新版本，�
 
 ## 识别
 
+选人时，selection.go 在左侧确认血条和蓝条，再将技能栏与上方四个候选头像交叉比对。同一格只计入一个英雄，至少两个不同技能指向同一候选才监听确定按钮。识别到候选后每 100 毫秒刷新，鼠标主键每 10 毫秒采样。按钮按下只切换到开局预览，进入地图后由本人队伍栏连续两帧确认。游戏窗口移位、失焦或画面过期时不接收旧点击。
+
+局内技能栏和加号在同一帧读取。每 215 毫秒采样，首次识别到局内英雄后将下一次核对提前到 75 毫秒。技能等级和可升级列表需连续两帧一致。技能提示不等待文字识别，三选一和商店优先。实际延时取决于采集速度和渲染。
+
 桌面版默认扫描前台 dota2.exe 的客户区。capture_windows.go 核对进程映像名，使用 GDI 读取队伍条、技能栏、中央奖励区、纪念品栏、商店、装备、难度、关卡和结算标题所在的局部区域。进程权限仅用于核实映像路径。正式版不把位图写到磁盘或发送到网络。识别期间传给本地 WebView2 的图像数据为卡面、商店、局内状态及装备提示中的灰度文字条。
 
 recognize.go 用头像比例区分队员、本人和等宽观战布局，用技能图标辅助验证。cards.go 查找三张卡各自的上下边缘，按局内高度和卡宽定位图标及文字。先在对应英雄的纪念品池中匹配图标。右下角按居中连续槽位检查持有物，两次读到相同结果再补录。shop.go 适配三列与四列商店右侧卷轴，按色带判品质。market.go 匹配商品与装备图标，读取报价、金币、剩余生命、补命价格和悬停物品的可见词条。
@@ -51,6 +55,9 @@ choices.js 首拿先比较威尔逊下界，后续比较同持比例。样本不
 - 构建时使用随附的 strategy.json、market.json、market_features.json。要重新提取，准备 [迷乱宝典资源](https://github.com/FinalWeaponX/MidwayGuidebook/tree/e71a8975851fee919ca0d642ab39bf1d43e6681e/app/src/main/assets) 到快照根目录的 guide/app/src/main/assets，另将 [DC Build Brain 的 meta.json](https://github.com/madonchik123/dc-build-brain/blob/0169546d7532413862759d5cc15bcc8f030f4898/meta.json) 放入快照根目录。将 MIDWAY_SNAPSHOTS 设为快照根目录并设 MIDWAY_STRATEGY=1，执行 `go test -count=1 -run TestStrategySnapshot .`。安装 Pillow，执行 `python make_market.py <assets目录>` 重新生成装备资料，再重新构建。
 
 ## 测试
+
+- 设置 MIDWAY_FIXTURES 后运行 `go test -count=1 -run TestSelectionFrame .`，用五种分辨率核对选人截图中的凯、悬停的水晶室女和八张局内画面。`TestSelectionClick` 覆盖按下、拖入、重复与过期事件。
+- 导出下述 sample-hud.json 后运行 `node test-selection.cjs`，检查开局预览、本人校正、连续加点、实际选错路线、文字识别繁忙和提示优先级。将 MIDWAY_SELECTION 设为 `test-shots/selection-fixture.png`，再运行 `go test -count=1 -run TestSelectionLineups .`。这 620 组为 31 名英雄、4 个位置和 5 种分辨率的合成测试，不能推算实战准确率。
 
 - 在源码目录执行 `node engine.test.cjs`。覆盖 31 名英雄、155 个英雄难度组合、794 条强化、12,421 个预览与镶嵌一致性检查，另含联动、概率、解锁、无效存档测试。
 - 执行 `go test -v ./...`。本机可直接验证空帧和连续确认。其余测试按下文提供参考输入后执行。

@@ -46,7 +46,7 @@ const icoBtn=(act,id,g,title,cls='')=>`<button ${action(act,id)} class="iBtn ${c
 const head=(glyph,label,small='')=>`<h2>${svg(glyph,19)}${label}${small?`<small>${small}</small>`:''}</h2>`;
 const role={basic:'基础技能',innate:'先天技能',ultimate:'终极技能',extra:'额外技能'};
 const isWin=typeof window.mwWindow==='function';
-let auto=isWin, matched='', scanState='waiting', matchSpells=0;
+let auto=isWin, matched='', scanState='waiting', matchSpells=0, picking=null;
 let S=emptyRun(), saved=true, notice='';
 @@FEEDS@@
 try{
@@ -58,6 +58,8 @@ try{
     else notice='旧存档与本版资料不符，已开启新局';
   }
 }catch{saved=false;notice='无法读取本机存档，本局仅在窗口内保留';}
+delete S.levelUp;
+delete S.upgradeable;
 let M,H,A,R,stats,rec,orders,plan;
 @@SESSION@@
 @@COACH@@
@@ -81,8 +83,10 @@ function toast(text){
   timer=setTimeout(()=>t.classList.remove('visible'),2700);
 }
 function save(){
+  if(picking)return;
   try{
-    const value=JSON.stringify(S);
+    const {levelUp,upgradeable,...run}=S;
+    const value=JSON.stringify(run);
     localStorage.setItem(storageKey,value);
     localStorage.setItem(storageKey+'-'+S.hero,value);
     saved=true;
@@ -116,23 +120,33 @@ function resetRun(hero){
   mutate(()=>{beginRun(false);view=null});
   window.scrollTo(0,0);
 }
-function switchToHero(hero){
-  archiveRun();clearDeals();resetScene();
+function switchToHero(hero,preview=false){
+  if(!picking){archiveRun();save()}
+  clearDeals();resetScene();
   let state=emptyRun(hero,S.diff);
-  try{
+  if(!preview)try{
     const prior=JSON.parse(localStorage.getItem(storageKey+'-'+hero));
     if(validRun(D,prior)&&prior.hero===hero)state=prior;
   }catch{saved=false}
   closeModal();
-  save();
+  delete state.levelUp;
+  delete state.upgradeable;
+  // Keep the previous hero until the gameplay HUD confirms the new run.
+  picking=preview?(picking||{prior:S.hero}):null;
   S=state;sync();save();
   view=firstSkill();order=0;undo=[];compare=[];tier=3;
   jump('run');
-  toast((matched===hero&&auto?'已识别 ':'已切换至 ')+H.name+(S.owned.length||S.sockets.length?' · 已恢复上次记录':''));
+  if(preview){
+    toast(H.name+' · 开局先学 '+plan.next);
+    skillTip(H.name+' · 开局先学 '+plan.next,'进图后按实际技能等级调整');
+    say(H.name+'，开局先学，'+plan.next);
+  }else toast((matched===hero&&auto?'已识别 ':'已切换至 ')+H.name+(S.owned.length||S.sockets.length?' · 已恢复上次记录':''));
 }
 function scanLabel(){
   if(!isWin||!auto)return svg('swap',14)+' 切换英雄';
   if(scanState==='unavailable')return '无法读取画面';
+  if(picking)return svg('check',14)+' 选人已识别';
+  if(scanState==='selecting')return '等待确定英雄';
   if(scanState==='scanning')return '等待清晰头像';
   if(matched===S.hero)return svg('check',14)+' 已识别本人';
   return '预览 · 等待游戏';
@@ -147,28 +161,44 @@ function updateScanLabel(){
 window.mwDetected=reading=>{
   if(!auto)return;
   scanState=reading.status;
-  if(scanState==='waiting'||scanState==='unavailable'){
-    resetScene();
-    if(S.levelUp){S.levelUp=false;delete S.upgradeable;sync()}
+  if(picking&&(scanState==='selecting'||scanState==='scanning'))switchToHero(picking.prior);
+  if(scanState==='selecting'||scanState==='waiting'||scanState==='unavailable'){
+    if(scanState==='selecting')matched='';
+    resetScene();sync();
     if(speaking)say('',true);
     render();return;
+  }
+  if(scanState==='picked'&&own(D.heroes,reading.hero)){
+    matched='';matchSpells=0;
+    switchToHero(reading.hero,true);
+    return;
   }
   if(scanState==='matched' && Object.hasOwn(D.heroes,reading.hero)){
     const hero=reading.hero;
     matched=hero;
     matchSpells=reading.spells;
     if(S.hero!==hero)switchToHero(hero);
+    else if(picking){
+      picking=null;
+      clearSkills();
+      S.openingPending=true;
+      addEvent('开局',H.name+' · 已核对本人');
+      sync();save();render();
+    }
+  }else if(scanState==='scanning'){
+    clearSkills();sync();render();
   }
   updateScanLabel();
   updateDock();
 };
 function scanDialog(){
-  const status=!auto?'已暂停':scanState==='unavailable'?'取图失败':scanState==='scanning'?'等待完整队伍栏':matched===S.hero?'已识别 · '+H.name:'等待 Dota 2 前台画面';
+  const status=!auto?'已暂停':picking?'已选 '+H.name+' · 等待进图核对':scanState==='selecting'?'等待确定英雄':scanState==='unavailable'?'取图失败':scanState==='scanning'?'等待清晰的游戏画面':matched===S.hero?'已识别 · '+H.name:'等待 Dota 2 前台画面';
   showModal('scan','自动识别与三选一',`<h3>${status}</h3>
-    <p class="desc">${matched===S.hero&&auto?'已匹配本人的大头像'+(matchSpells?'和 '+matchSpells+' 个技能图标':'与队伍栏布局')+'。':''}将 Dota 2 切到前台，进入迷乱奇境，露出左上角队伍头像和底部技能。连续两帧一致时自动切换，切回助手后保留结果。</p>
+    <p class="desc">选人时，助手根据左侧技能和上方头像识别候选英雄。点击底部确定按钮后，立即显示开局加点。仅悬停不会切换。进图后连续两帧核对本人，再写入本局。</p>
+    <p class="desc">${matched===S.hero&&auto?'已匹配本人的大头像'+(matchSpells?'和 '+matchSpells+' 个技能图标':'与队伍栏布局')+'。':''}技能栏出现可升级的加号时，提示条会显示建议学的技能、所在格和已读出的等级变化。实际加点后自动调整。</p>
     <p class="desc">三张卡识别后，游戏上方提示选左、中或右。照常点击游戏内的卡片。卡片收起后按实际位置记录，右下角纪念品栏会自动补齐。</p>
     <p class="desc">商店右上角的卷轴会单独提示。点击后卷轴消失且商店仍打开时记为已购，保留在自动记录里。试算按本地图鉴，实际数值以画面为准。</p>
-    <p class="hint">只在 dota2.exe 位于前台时截取局内状态、队伍、技能、商店、金币、主格装备及其提示、三选一和结算等局部画面。三选一和卷轴出现时核对鼠标主键位置。画面在本机内存处理。识别到免费开局提示并完成选择后自动换局。</p>
+    <p class="hint">只在 dota2.exe 位于前台时截取选人、队伍、技能、商店、金币、装备、三选一和结算等局部画面。选人确认、三选一和卷轴出现时核对鼠标主键位置。画面在本机内存处理。</p>
     ${readerError?'<p class="warn">'+esc(readerError)+'</p>':''}
     ${popupWarning?'<p class="warn">上次游戏提示条未能显示，请检查无边框窗口模式。</p>':''}
     <p class="hint">画面全黑或未识别时，使用无边框窗口，移开遮挡头像栏的窗口。录像里只有等宽队友头像时不会猜测本人。</p>
@@ -564,7 +594,8 @@ async function winAction(cmd){
     if(cmd==='compact'||cmd==='pin')dockLocation='';
     if(cmd==='scan'||cmd==='pause'){
       auto=cmd==='scan';scanState='waiting';matched='';
-      clearDeals();resetScene();
+      if(picking)switchToHero(picking.prior);
+      clearDeals();resetScene();sync();
       if(!auto)say('',true);
       if(auto)startReader();
       try{localStorage.setItem('midway-auto',auto?'on':'off')}catch{saved=false}

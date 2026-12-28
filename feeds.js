@@ -216,8 +216,17 @@ function updateDock(){
   const best=plan.terms[0];
   let sub=auto?'等待英雄识别':'自动识别已暂停';
   if(isHero)sub=best?'优先 '+A[best].target+' · '+clean(A[best].attrs[0][0]):'难度 '+S.diff;
+  if(auto&&picking){
+    line=H.name+' · 选人阶段';
+    sub='开局先学 '+plan.next;
+  }
   if(isHero&&S.result)sub=S.result==='win'?'通关 · 已记录':'未通关 · 已记录';
-  else if(isHero&&S.levelUp&&plan.skillReady&&plan.next)sub='下一点 '+plan.next;
+  else if(isHero&&plan.next){
+    if(S.levelUp&&plan.skillReady){
+      line='现在学 · '+plan.next;
+      sub=pointDetail();
+    }else sub=(plan.skillReady?'下一点 ':'开局参考 ')+plan.next;
+  }
   if(isHero&&shopReadout){
     line=shopReadout.title;
     sub=shopReadout.detail;
