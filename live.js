@@ -44,7 +44,10 @@ function rewardPanel(){
   const {cards,choice,context,state}=pending;
   if(pending.shop){
     if(!choice)return '';
-    return `<section class="live panel"><div class="liveTitle"><b>${svg('bag',18)} 强化卷轴 · ${esc(cardName(context,cards[0]))}</b><span>${esc(choice.why)}</span></div>图鉴试算　${esc(pickImpact(context,state,cards[0]))}</section>`;
+    return `<section class="live scrollOffer panel">
+      ${icon(termIcon(cards[0].id))}
+      <div><div class="liveTitle"><b>强化卷轴 · ${esc(cardName(context,cards[0]))}</b><span>${esc(choice.why)}</span></div>
+      <p>图鉴试算　${esc(pickImpact(context,state,cards[0]))}</p></div></section>`;
   }
   return `<section class="live panel">
     <div class="liveTitle"><b>${svg('target',19)}${choice?(choice.uncertain?'暂选':'选')+places[choice.i]+' · '+esc(cardName(context,cards[choice.i])):'正在核对三项奖励'}</b>
@@ -90,7 +93,8 @@ function recordDeal(deal){
     }
     render();return
   }
-  closeModal();tab='run';compare=[];order=0;
+  if(modal!=='connect')closeModal();
+  tab='run';compare=[];order=0;
   mutate(()=>{
     if(deal.opening)beginRun(true);
     S.picks.push(deal.shop?{...c,shop:true}:{...c,slot:deal.slot});

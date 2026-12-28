@@ -19,7 +19,7 @@ go test ./...
 
 - 更新器从 `https://github.com/Dewforest/MidwayAssistant/releases/latest/download/update.json` 读取清单。只接受内置公钥验证通过且比本地更新的三段数字版本。签名覆盖平台、版本、ZIP 和 EXE 的 SHA-256。客户端按版本下载固定文件，只提取根目录的 MidwayAssistant.exe 并核对 Windows x64 GUI 格式。退出时在同一目录替换，上一版保留为 .previous。
 - 发布者更新 VERSION、使用说明和 RELEASE.md，推送 main 并检查 Windows 工作流。使用安装了 cryptography 40 或更高版本的 Python 和已登录的 GitHub CLI 执行 `python release.py --key <仓库外的私钥路径> --publish`。使用与 update.pub 对应的 32 字节 Ed25519 私钥。私钥仅保存在发布机上，切勿提交或上传。仅构建时省略两个参数。
-- 签名后会自动执行本地包验证。发布后可手动运行 Windows 工作流并勾选 verify_latest，或设置 MIDWAY_RELEASE_ONLINE=1 运行 `go test -count=1 -v -run TestSignedRelease .`，检查公开下载、验签、安装与同版本跳过。使用 Chrome 和 Playwright 运行 `node test-update.cjs` 检查界面和偏好迁移。
+- 签名后会自动执行本地包验证。发布后可手动运行 Windows 工作流并勾选 verify_latest，或设置 MIDWAY_RELEASE_ONLINE=1 运行 `go test -count=1 -v -run TestSignedRelease .`，检查公开下载、验签、安装与同版本跳过。使用 Chrome 和 Playwright 运行 `node test-update.cjs` 检查界面和偏好迁移。运行 `node test-settings.cjs` 检查设置入口和首屏按钮、键盘导航、开关保存、刷新时的焦点和滚动位置，以及浏览器手动查阅模式。
 
 ## 窗口和在线数据
 

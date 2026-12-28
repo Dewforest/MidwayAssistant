@@ -11,7 +11,7 @@ function say(text,preview=false){
   window.mwSpeak(text,preview).catch(error=>{
     voiceError=String(error.message||error).slice(0,125);
     if(!voiceError.includes('语音'))voiceError='系统播报不可用，请检查中文语音包';
-    toast(voiceError);if(modal==='speech')speechDialog();
+    toast(voiceError);updateSpeechSettings();
   });
 }
 function speechDialog(){
@@ -20,10 +20,14 @@ function speechDialog(){
   ${voiceError?`<p class="warn">${esc(voiceError)}</p>`:''}
   ${nativeVoice?`<button class="wide" ${action('listen')}>${svg('audio')} 试听「选中间，基础攻击力减百分之六」</button>`:'<p class="hint">在 Windows 桌面版中开启。</p>'}`);
 }
+function updateSpeechSettings(){
+  if(modal==='speech')speechDialog();
+  else refreshSettings('general');
+}
 function toggleSpeech(){
   speaking=!speaking;voiceError='';
   try{localStorage.setItem('midway-speech',speaking?'on':'off')}catch{toast('语音偏好未保存')}
-  say(speaking?'已开启中文播报':'',true);speechDialog();render();
+  say(speaking?'已开启中文播报':'',true);updateSpeechSettings();render();
 }
 function addEvent(kind,title,note=''){
   const time=Date.now();

@@ -6,7 +6,8 @@ const glyphs={
   audio:'M3 9h4l5-4v14l-5-4H3z M16 8a6 6 0 0 1 0 8 M19 5a10 10 0 0 1 0 14',
   silent:'M3 9h4l5-4v14l-5-4H3z M16 9l6 6m0-6-6 6',
   replay:'M4 5v5h5m-5 0a8.5 8.5 0 1 1 .7 6M12 7v5l3 2',
-  signal:'M3 18h18M5 14v-2m5 2V9m5 5V6m5 8V3',
+  settings:'M9.5 2.5h5l.6 2.3 2.1 1.3 2.3-.6 2.4 4.1-1.8 1.8v2.1l1.6 1.7-2.4 4.1-2.4-.6-2 1.1-.6 2H9.7l-.6-2-2-1.1-2.4.6-2.4-4.1 1.6-1.7v-2.2L2.2 9.6l2.4-4.1 2.3.6L9 4.8z M15.5 12a3.5 3.5 0 1 1-7 0 3.5 3.5 0 1 1 7 0',
+  coin:'M21 8c0 2.3-4 4-9 4s-9-1.7-9-4 4-4 9-4 9 1.7 9 4Zm0 0v8c0 2-4 4-9 4s-9-2-9-4V8m0 4c0 2 4 4 9 4s9-2 9-4',
   board:'M3 4h8v7H3z M15 4h6v16h-6z M3 15h8v5H3z',
   book:'M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5q-5-2-10 1v14',
   pin:'M9 3h6m-5 0L9 10 6 13v2h12v-2l-3-3-1-7m-2 12v7',
@@ -103,7 +104,9 @@ function mutate(change,msg){
   render();if(msg)toast(msg);
 }
 function jump(dest){
-  tab=dest;query='';filter=bookFilter='全部';closeModal();render();
+  tab=dest;query='';filter=bookFilter='全部';
+  if(modal!=='connect')closeModal();
+  render();
   window.scrollTo(0,0);
 }
 function openTerm(id){
@@ -128,7 +131,6 @@ function switchToHero(hero,preview=false){
     const prior=JSON.parse(localStorage.getItem(storageKey+'-'+hero));
     if(validRun(D,prior)&&prior.hero===hero)state=prior;
   }catch{saved=false}
-  closeModal();
   delete state.levelUp;
   delete state.upgradeable;
   // Keep the previous hero until the gameplay HUD confirms the new run.
@@ -228,13 +230,11 @@ function titleBar(){
     <nav>${[['run','board','本局搭配'],['compare','compare','纪念品对比'],['book','book','强化图鉴']].map(([key,g,name])=>
       `<button ${action('tab',key)} class="${tab===key?'active':''}" aria-pressed="${tab===key}">${svg(g,16)}${name}</button>`).join('')}</nav>
     <div class="tools">${!saved?'<span class="warn">未保存</span>':''}
-    ${nativeDock?connectionButton():''}
     ${isWin?`<button class="bare watch ${auto?'on':''}" ${action('scan')} title="自动识别设置"><i></i>${auto?'自动识别':'已暂停'}</button><button class="bare ${pinned?'on':''}" aria-pressed="${pinned}" ${action('pin')} aria-label="切换窗口置顶" title="切换窗口置顶">${svg('pin')}<span>${pinned?'已置顶':'置顶'}</span></button>`:''}
-    <button class="bare" ${action('compact')} title="${isWin?'切换紧凑窗口':'切换紧凑布局'}">${svg('small')}<span>${compact?'展开':isWin?'小窗':'紧凑'}</span></button>
-    ${icoBtn('help','','help','用法和数据来源')}</div></div></header>`;
+    <button class="bare" ${action('compact')} aria-label="${compact?'展开':isWin?'小窗':'紧凑'}" title="${isWin?'切换紧凑窗口':'切换紧凑布局'}">${svg('small')}<span>${compact?'展开':isWin?'小窗':'紧凑'}</span></button>
+    ${icoBtn('help','','help','用法和数据来源')}${connectionButton()}</div></div></header>`;
 }
 function heroBanner(){
-  const o=orders[order];
   return `<section class="hero panel">
     <button class="heroPick" ${action('hero')} title="切换英雄（H）">
       <span class="portrait" style="background-image:url('${src(H.icon)}')"></span>
@@ -242,16 +242,19 @@ function heroBanner(){
       <span class="attribute"><i class="attr attr-${H.attr}"></i>${H.attr}<em>·</em>${H.mode}</span>
       <span class="switch ${auto&&matched===S.hero?'detected':''}">${scanLabel()}</span></span>
     </button>
-    <div class="order">
-      <div class="flex"><h3>通关加点 <small>前 10 点</small></h3>
-        <button class="route" ${action('orders')} title="切换实录加点方案">N${M.statsDifficulty} · ${num(o.n)} 人次 ${svg('down',13)}</button>
-      </div>
-      <div class="seq">${o.seq.map((n,i)=>`<button ${action('skill',n)} aria-label="第 ${i+1} 点 ${n}" title="第 ${i+1} 点 · ${n}">${icon(H.skills[n].icon)}<span>${i+1}</span></button>`).join('')}</div>
-    </div>
     <div class="runTools"><label class="diff">${svg('crown',16)}<select aria-label="选择难度" id="diff">${tierOptions()}</select>${svg('down',14)}</label>
       <div class="runActions"><button ${action('undo')} class="bare" ${undo.length?'':'disabled'} title="撤销上次操作 Ctrl+Z">${svg('undo',15)} 撤销</button><button class="bare" ${action('reset')}>${svg('reset',15)} 新一局</button></div>
     </div>
   </section>`;
+}
+function orderPanel(){
+  const o=orders[order];
+  return `<div class="order">
+    <div class="flex"><h3>通关加点 <small>前 10 点</small></h3>
+      <button class="route" ${action('orders')} title="切换实录加点方案">N${M.statsDifficulty} · ${num(o.n)} 人次 ${svg('down',13)}</button>
+    </div>
+    <div class="seq">${o.seq.map((n,i)=>`<button ${action('skill',n)} aria-label="第 ${i+1} 点 ${n}" title="第 ${i+1} 点 · ${n}">${icon(H.skills[n].icon)}<span>${i+1}</span></button>`).join('')}</div>
+    </div>`;
 }
 function slots(){
   const count=id=>S.sockets.filter(x=>x[0]===id).length;
@@ -411,10 +414,18 @@ function ledger(){
       </div>`).join('')}</div>`:'<p class="muted">三选一里确认词条和品质后自动试算。也可点 ＋ 对比额外镶嵌的收益。</p>'}
     </section>`;
 }
-function runPage(){
-  return `<div class="quick"><button ${action('pick')}>${svg('bag',15)} 纪念品 · ${S.owned.length} ${svg('add',15)}</button><button ${action('details')}>${svg('target',15)} 优先强化</button><button ${action('pool')}>${svg('bars',15)} 刷新概率</button></div><div class="columns">
-    <div class="mainCol">${board()}${linksPanel()}</div>
-    <aside>${ownedPanel()}${journal()}${S.sockets.length?ledger()+advice():advice()+ledger()}</aside></div>`;
+function workspace(){
+  const run=tab==='run';
+  return `<div class="columns">
+    <aside>${heroBanner()}${coachPanel()}
+      ${run?ownedPanel()+journal()+advice():''}</aside>
+    <div class="mainCol">
+      ${run?shopPanel():''}${rewardPanel()}
+      ${run?`${levelPanel()}
+        <div class="quick"><button ${action('pick')}>${svg('bag',15)} 纪念品 · ${S.owned.length} ${svg('add',15)}</button><button ${action('details')}>${svg('target',15)} 优先强化</button><button ${action('pool')}>${svg('bars',15)} 刷新概率</button></div>
+        ${board()}${ledger()}${linksPanel()}`:tab==='compare'?comparePage():bookPage()}
+    </div>
+  </div>`;
 }
 function searchBox(id,value,placeholder){
   return `<label class="search">${svg('search',17)}<input id="${id}" value="${esc(value)}" aria-label="${placeholder}" autocomplete="off" placeholder="${placeholder}" type="search"></label>`;
@@ -486,7 +497,7 @@ function render(){
   const old=focused?.dataset.act?[focused.dataset.act,focused.dataset.id]:null;
   const x=$('.slots')?.scrollLeft||0;
   document.body.classList.toggle('compact',compact);
-  app.innerHTML=titleBar()+`<main class="frame">${heroBanner()}${tab==='run'?shopPanel():''}${rewardPanel()}${tab==='run'?coachPanel()+runPage():tab==='compare'?comparePage():bookPage()}
+  app.innerHTML=titleBar()+`<main class="frame">${workspace()}
     <footer><span>迷乱奇境 · 非官方玩家工具</span><button ${action('help')}>资料版本与说明 ${svg('right',12)}</button></footer></main>`;
   if(old){
     const node=[...app.querySelectorAll('[data-act="'+old[0]+'"]')].find(el=>el.dataset.id===old[1]);
@@ -501,8 +512,13 @@ function render(){
 
 
 function closeModal(){
+  const prefs=modal==='connect';
   if(dlg.open)dlg.close();
   modal='';confirmAction=null;
+  if(prefs){
+    render();
+    $('.connection').focus({preventScroll:true});
+  }
 }
 function showModal(kind,title,body,wide=false){
   modal=kind;dlg.className=wide?'wideModal':'';
@@ -573,7 +589,7 @@ function help(){
     <h3>当前资料 · ${connectionLabel()}</h3>
     <p>强化图鉴 TanssiTx / MidwayOverlay，客户端 Build ${D.build}，修订 ${D.revision}。31 名英雄，184 件在池纪念品，556 条技能强化和 238 条纪念品强化。凯的回音重斩攻击次数按停掉落展示。</p>
     <p>通关加点与终局持有来自 DC Build Brain，数据时间 ${stampText('brain')}。首件、购买与搭配来自迷乱宝典，数据时间 ${stampText('book')}。来源之间可能有重复对局，分别计算。</p>
-    <p>顶栏的信号图标可调整吸附、客户端更新和游戏资料更新。客户端从 GitHub 下载新版并验签，正常退出助手时安装。仅截取前台 Dota 2 的局部画面，选卡和购买卷轴期间核对鼠标主键位置。截图仅在本机内存中处理。Dota 2 及游戏图文归 Valve 所有。</p>
+    <p>主窗口右上角的「设置」可调整识别、语音、窗口吸附以及客户端和游戏资料更新。客户端从 GitHub 下载新版并验签，正常退出助手时安装。仅截取前台 Dota 2 的局部画面，选卡和购买卷轴期间核对鼠标主键位置。截图仅在本机内存中处理。Dota 2 及游戏图文归 Valve 所有。</p>
     <details><summary>来源网址与第三方许可</summary><pre>${esc(thirdParty)}</pre></details></div>`);
 }
 function take(id){
@@ -615,6 +631,7 @@ async function winAction(cmd){
       try{localStorage.setItem('midway-auto',auto?'on':'off')}catch{saved=false}
     }
     render();
+    refreshSettings(cmd==='compact'||cmd==='pin'?'window':'general');
   }catch{toast('窗口操作失败，请重新打开桌面助手')}
 }
 document.addEventListener('click',e=>{
@@ -622,16 +639,22 @@ document.addEventListener('click',e=>{
   if(!button || button.disabled)return;
   const {act,id}=button.dataset;
   switch(act){
+  case 'shelf':{
+    const open=button.getAttribute('aria-expanded')==='false';
+    button.setAttribute('aria-expanded',open);
+    document.body.classList.toggle('showShelf',open);break;
+  }
   case 'review':reviewDialog();break;
   case 'speech':speechDialog();break;
   case 'speechSwitch':toggleSpeech();break;
-  case 'listen':voiceError='';say('选中间，基础攻击力减百分之六',true);speechDialog();break;
+  case 'listen':voiceError='';say('选中间，基础攻击力减百分之六',true);updateSpeechSettings();break;
   case 'tab':jump(id);break;
   case 'dismiss':closeModal();break;
   case 'confirm':{const cb=confirmAction;closeModal();cb();break}
   case 'hero':openHeroes();break;
   case 'scan':scanDialog();break;
   case 'connect':connectDialog();break;
+  case 'settingsTab':settingsTab(id);break;
   case 'dock':setDockMode(id);break;
   case 'online':toggleOnline();break;
   case 'appAuto':toggleAppUpdate();break;
@@ -639,7 +662,7 @@ document.addEventListener('click',e=>{
   case 'appRestart':appUpdate('restart');break;
   case 'appCancel':appUpdate('stop');break;
   case 'refresh':checkData();break;
-  case 'watch':closeModal();winAction(auto?'pause':'scan');break;
+  case 'watch':if(modal==='scan')closeModal();winAction(auto?'pause':'scan');break;
   case 'change':
     closeModal();
     if(S.hero!==id)switchToHero(id);
@@ -661,7 +684,7 @@ document.addEventListener('click',e=>{
     const same=tab==='run';
     view=id;
     if(same)render();else jump('run');
-    if(innerWidth<=850 || $('.skillPanel').getBoundingClientRect().top<0)$('.skillPanel').scrollIntoView({block:'start'});
+    if(innerWidth<=850 || $('.skillPanel').getBoundingClientRect().top<0 || $('.detail').getBoundingClientRect().bottom>innerHeight)$('.skillPanel').scrollIntoView({block:'start'});
     break;
   }
   case 'lv':mutate(()=>{S.levels[view]=+id});break;
@@ -708,7 +731,7 @@ document.addEventListener('click',e=>{
   case 'bonus':poolBonus=!poolBonus;poolModal();break;
   case 'help':help();break;
   case 'compact':
-    if(isWin)winAction('compact');else {compact=!compact;render()}
+    if(isWin)winAction('compact');else {compact=!compact;render();refreshSettings('window')}
     break;
   case 'pin':winAction('pin');break;
   }
@@ -727,7 +750,7 @@ document.addEventListener('change',e=>{
   }
   if(e.target.id==='round'){mutate(()=>{S.round=Number(e.target.value);delete S.stage});poolModal()}
 });
-dlg.addEventListener('cancel',()=>{modal='';confirmAction=null});
+dlg.addEventListener('cancel',e=>{e.preventDefault();closeModal()});
 dlg.addEventListener('click',e=>{
   if(e.target!==dlg)return;
   const r=dlg.getBoundingClientRect();
@@ -735,9 +758,18 @@ dlg.addEventListener('click',e=>{
 });
 document.addEventListener('keydown',e=>{
   if(e.isComposing || e.repeat)return;
+  if(!dlg.open&&!e.altKey&&(e.ctrlKey||e.metaKey)&&e.key===','){
+    e.preventDefault();connectDialog();return;
+  }
   if(e.target.tagName==='INPUT'){
     if(e.key==='Enter')$(e.target.id==='hq'?'#heroes button':e.target.id==='rq'?'#relicGrid button':'#bookRows button')?.click();
     return;
+  }
+  if(modal==='connect'&&e.target.matches('[role=tab]')&&['ArrowLeft','ArrowRight','Home','End'].includes(e.key)){
+    e.preventDefault();
+    const i=settingsPages.findIndex(([id])=>id===e.target.dataset.id),n=settingsPages.length;
+    const next=e.key==='Home'?0:e.key==='End'?n-1:(i+(e.key==='ArrowLeft'?-1:1)+n)%n;
+    settingsTab(settingsPages[next][0]);return;
   }
   if(dlg.open||e.target.tagName==='SELECT')return;
   if(e.altKey)return;

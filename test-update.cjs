@@ -34,7 +34,9 @@ const path=require('node:path'),fs=require('node:fs'),assert=require('node:asser
     assert.match(await status(),/GitHub/);
     await page.evaluate(()=>mwAppStatus('current','',''));
     assert.match(await status(),/最新/);
+    await page.getByRole('tab',{name:'游戏资料'}).click();
     await click('online');
+    await page.getByRole('tab',{name:'常规'}).click();
     assert.equal(await button('appAuto').getAttribute('aria-checked'),'true');
     await page.reload();
     assert.deepEqual(await page.evaluate(()=>[calls,online]),[['check'],false]);
@@ -65,7 +67,7 @@ const path=require('node:path'),fs=require('node:fs'),assert=require('node:asser
     assert.match(await page.locator('.connection').textContent(),/新版就绪/);
     for(const width of [360,385,465,800]){
       await page.setViewportSize({width,height:740});
-      assert(await page.evaluate(()=>document.querySelector('.dlgBody').scrollWidth<=document.querySelector('.dlgBody').clientWidth+1),'overflow '+width);
+      assert(await page.evaluate(()=>['.dlgBody','#prefs'].every(s=>document.querySelector(s).scrollWidth<=document.querySelector(s).clientWidth+1)),'overflow '+width);
     }
     await click('appCancel');
     assert.equal(await button('appRestart').count(),0);

@@ -177,9 +177,10 @@ function shopAdvice(m,s,plan,market){
   const balance=after===undefined?'':after<0?' · 差 '+(-after)+' 金':' · 剩 '+after+' 金';
   const detail=amount+balance;
   const full=market.gearSlots?.every(Boolean);
-  const reserve=market.lives===1&&market.lifeCost<=gold&&after>=0&&after<market.lifeCost;
-  const why=best.why+' · '+detail+(full&&!total?' · 主格已满':'')+
-    (reserve?' · 买后补命还差 '+(market.lifeCost-after)+' 金':'');
+  const shortfall=market.lives===1&&market.lifeCost<=gold&&after>=0&&after<market.lifeCost?market.lifeCost-after:0;
+  const packed=full&&!total;
+  const why=best.why+' · '+detail+(packed?' · 主格已满':'')+
+    (shortfall?' · 买后补命还差 '+shortfall+' 金':'');
   const alternatives=rest.filter((c,i)=>c.item.id!==id&&rest.findIndex(v=>v.item.id===c.item.id)===i).slice(0,2);
-  return {title:action+name,why,detail:price?detail:best.why,id,item,price,after,alternatives};
+  return {title:action+name,why,benefit:best.why,shortfall,packed,detail:price?detail:best.why,id,item,price,after,alternatives};
 }

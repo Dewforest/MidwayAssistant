@@ -144,8 +144,7 @@ function connectionLabel(){
 }
 const dockLabels={'':'等待游戏',left:'游戏左侧',right:'游戏右侧','other-left':'左侧副屏','other-right':'右侧副屏',strip:'游戏侧边条'};
 function connectionButton(){
-  const status=updateState==='ready'?'新版就绪':connectionLabel();
-  return `<button class="bare connection ${status==='已核对'||status==='新版就绪'?'on':status==='部分离线'?'warn':''}" ${action('connect')} title="窗口吸附与更新 · ${status}" aria-label="窗口吸附与更新">${svg('signal',17)}<span>${dockMode==='off'?'自由窗口':'自动贴边'} · ${status}</span></button>`;
+  return `<button class="connection" ${action('connect')} aria-haspopup="dialog" aria-label="设置" aria-keyshortcuts="Control+," title="设置 (Ctrl+,)">${svg('settings',18)}设置<span class="readyMark" ${updateState==='ready'?'':'hidden'}>新版就绪</span></button>`;
 }
 window.mwAppStatus=(state,version,message)=>{
   const notify=state==='ready'&&updateState!=='ready';
@@ -163,31 +162,49 @@ function toggleAppUpdate(){
   updateConnection();
   appUpdate(autoUpdate?'check':'stop');
 }
+function settingToggle(act,title,detail,checked){
+  return `<button class="settingRow" ${action(act)} role="switch" aria-label="${title}" aria-describedby="hint-${act}" aria-checked="${checked}">
+    <span><b>${title}</b><small id="hint-${act}">${detail}</small></span><i></i></button>`;
+}
 function programPanel(){
   if(!nativeUpdate)return '';
   const busy=['checking','downloading'].includes(updateState),ready=updateState==='ready';
+  const policy=!autoUpdate?'手动检查会下载可用的新版，验签后在退出助手时安装。':
+    ready?'关闭会取消这次更新。保留开启，正常退出助手即可自动安装。':
+    '启动时和每 6 小时检查 GitHub。新版下载并验签后，退出助手时安装。';
   const status={
-    idle:autoUpdate?'等待检查':'自动检查已关闭',checking:'正在连接 GitHub',
+    idle:autoUpdate?'等待检查':'已关闭自动更新',checking:'正在连接 GitHub',
     downloading:`正在下载 v${updateVersion}`,current:'已是最新版本',
     ready:`v${updateVersion} 已验签，退出时安装`,error:updateMessage
   }[updateState];
-  return `<div class="flex sourceHead"><h3>${svg('replay',18)}自动更新客户端 <small>v${esc(window.mwVersion)}</small></h3>
-    <button class="checkToggle" role="switch" aria-label="自动更新客户端" aria-checked="${autoUpdate}" ${action('appAuto')}><i></i></button></div>
-    <p>${autoUpdate?'启动时和每 6 小时从 GitHub 检查并下载新版。':'手动检查也会下载可用的新版。'}验签通过后，正常退出助手时安装，保留上一版。</p>
-    <div class="flex appStatus"><p role="status" class="${updateState==='error'?'warn':ready?'fresh':''}">${esc(status)}</p>
-    ${busy?'':`<button class="primary" ${action(ready?'appRestart':'appCheck')}>${ready?'更新并重启':'检查新版'}</button>`}
-    ${busy||ready?`<button class="bare" ${action('appCancel')}>取消本次</button>`:''}</div>`;
+  return `<div class="appStatus">
+    <div><h3>迷乱奇境助手 <strong>v${esc(window.mwVersion)}</strong></h3>
+    <p role="status" class="${updateState==='error'?'warn':ready||updateState==='current'?'fresh':''}">${esc(status)}</p></div>
+    <div class="updateActions">${busy||ready?`<button class="bare" ${action('appCancel')}>取消本次</button>`:''}
+    ${busy?'':`<button class="primary" ${action(ready?'appRestart':'appCheck')}>${svg(ready?'replay':'reset',16)}${ready?'更新并重启':'检查更新'}</button>`}</div></div>
+    ${settingToggle('appAuto','自动更新客户端',policy,autoUpdate)}`;
 }
-function connectDialog(){
-  const scroll=$('.dlgBody')?.scrollTop||0;
-  const checking=Object.values(sources).some(s=>s.loading);
-  showModal('connect','窗口吸附与更新',`<div class="connectPanel">
-    <div class="flex"><h3>${svg('small',17)}窗口吸附</h3><span class="muted">${dockMode==='off'?'自由窗口':dockLabels[dockLocation]}</span></div>
+function generalSettings(){
+  return `${programPanel()}
+    <h3>局内辅助</h3>
+    ${settingToggle('watch','自动识别','仅识别前台 Dota 2 画面。使用本机百度飞桨 PaddleOCR，截图不上传。',auto)}
+    ${readerError?`<p class="warn">${esc(readerError)}</p>`:''}
+    ${nativeVoice?`${settingToggle('speechSwitch','中文语音播报','播报选卡位置、加点和购物建议。',speaking)}
+    <button class="textbtn listen" ${action('listen')}>${svg('audio')}试听语音</button>
+    ${voiceError?`<p class="warn">${esc(voiceError)}</p>`:''}`:''}`;
+}
+function windowSettings(){
+  return `${nativeDock?`<div class="flex"><h3>窗口吸附</h3><small class="dockLocation">${dockMode==='off'?'自由窗口':dockLabels[dockLocation]}</small></div>
     <div class="dockModes">${[['auto','自动'],['right','靠右'],['left','靠左'],['off','关闭']].map(([k,n])=>`<button ${action('dock',k)} aria-pressed="${k===dockMode}">${n}</button>`).join('')}</div>
-    <p>有空间时跟随游戏窗口移动，也可以贴到相邻屏幕。单屏全屏时显示鼠标可穿透的侧边条。</p>
-    ${programPanel()}
-    <div class="flex sourceHead"><h3>${svg('signal',18)}自动更新游戏资料</h3><button class="checkToggle" role="switch" aria-label="自动更新游戏资料" aria-checked="${online}" ${action('online')}><i></i></button></div>
-    <p>${online?'启动时和每 15 分钟检查一次。来源分批发布，时间为本地时区。':'已暂停资料更新，继续使用上次可用的数据。'}</p>
+    <p>跟随游戏窗口移动，优先使用同屏空位或相邻屏幕。单屏全屏时显示可穿透的提示条。</p>`:''}
+    ${isWin?settingToggle('pin','窗口置顶','让助手显示在其他窗口上方。',pinned):''}
+    ${settingToggle('compact',isWin?'小窗模式':'紧凑布局','单列展示，优先显示当前建议。',compact)}
+    ${isWin?`<p class="keyHint">${hotkey?'Ctrl + Alt + M 唤回或最小化助手。':'使用 Alt + Tab 切回助手。'}在主窗口按 Ctrl + , 打开设置。</p>`:'<p>浏览器仅支持手动查阅。请运行 Windows 桌面版使用自动识别、窗口吸附和客户端更新。</p>'}`;
+}
+function dataSettings(){
+  const checking=Object.values(sources).some(s=>s.loading);
+  return `${nativeSync?settingToggle('online','自动更新游戏资料',online?'启动时和每 15 分钟检查一次。':'已暂停，继续使用上次可用的数据。',online):''}
+    <div class="flex"><h3>数据来源</h3>${nativeSync?`<small>${connectionLabel()}</small>`:''}</div>
     <div class="feedList">${Object.entries(sources).map(([id,s])=>{
       const tag=s.loading?'检查中':s.error?'保留原数据':s.checked&&online?'已核对':s.cached?'本机缓存':'内置';
       return `<div class="feedRow"><div class="flex"><b>${s.name}</b><em class="${s.error?'error':tag==='已核对'?'fresh':''}">${tag}</em></div>
@@ -195,19 +212,52 @@ function connectDialog(){
       <small>${stampText(id)}　·　${id==='guide'?'Build '+D.build:num(s.count)+' 场'}</small>
       ${s.error?`<p class="warn">${esc(s.error)}</p>`:''}</div>`;
     }).join('')}</div>
-    <div class="flex"><p>${lastCheck()||'读取公开数据，不上传截图和本局选择'}</p>
-    <button ${action('refresh')} class="primary" ${checking?'disabled':''}>${svg('reset',15)}${checking?'正在检查':'立即检查'}</button></div>
-    </div>`);
-  $('.dlgBody').scrollTop=scroll;
+    ${nativeSync?`<div class="flex"><p>${lastCheck()||'仅下载公开资料'}</p>
+    <button ${action('refresh')} class="primary" ${checking?'disabled':''}>${svg('reset',15)}${checking?'正在检查':'立即检查'}</button></div>`:''}`;
+}
+const settingsPages=[
+  ...(isWin?[['general','常规','settings',generalSettings]]:[]),
+  ['window','窗口显示','small',windowSettings],['data','游戏资料','book',dataSettings]
+];
+function connectDialog(){
+  const first=settingsPages[0][0];
+  showModal('connect','设置',`<div class="settingsTabs" role="tablist" aria-label="设置分类">
+    ${settingsPages.map(([id,label,g])=>`<button role="tab" ${action('settingsTab',id)} id="tab-${id}" aria-controls="prefs" aria-selected="${id===first}" tabindex="${id===first?0:-1}">${svg(g,16)}${label}</button>`).join('')}
+    </div><div class="connectPanel" id="prefs" role="tabpanel" aria-labelledby="tab-${first}">${settingsPages[0][3]()}</div>`);
+  dlg.classList.add('settings');
+  $('.settingsTabs [aria-selected=true]').focus({preventScroll:true});
+}
+function settingsTab(id){
+  for(const button of dlg.querySelectorAll('[role=tab]')){
+    const selected=button.dataset.id===id;
+    button.setAttribute('aria-selected',selected);
+    button.tabIndex=selected?0:-1;
+    if(selected)button.focus({preventScroll:true});
+  }
+  $('#prefs').setAttribute('aria-labelledby','tab-'+id);
+  refreshSettings(id);
+  $('#prefs').scrollTop=0;
+}
+function refreshSettings(id){
+  if(modal!=='connect'||$('#prefs').getAttribute('aria-labelledby')!=='tab-'+id)return;
+  const content=$('#prefs'),top=content.scrollTop;
+  const active=content.contains(document.activeElement)?document.activeElement.dataset:null;
+  content.innerHTML=settingsPages.find(([key])=>key===id)[3]();
+  if(active){
+    const same=[...content.querySelectorAll('button:enabled')].find(b=>b.dataset.act===active.act&&b.dataset.id===active.id);
+    const target=same||content.querySelector('.updateActions button')||$('#tab-'+id);
+    target.focus({preventScroll:true});
+  }
+  content.scrollTop=top;
 }
 function lastCheck(){
   const checked=Math.max(...Object.values(sources).map(s=>s.checked||0));
   return checked?'最近检查 '+localTime(checked):'';
 }
 function updateConnection(){
-  const button=$('.connection');
-  if(button)button.outerHTML=connectionButton();
-  if(modal==='connect')connectDialog();
+  const badge=$('.readyMark');
+  if(badge)badge.hidden=updateState!=='ready';
+  refreshSettings('general');
 }
 function updateDock(){
   if(!nativeDock)return;
@@ -240,12 +290,19 @@ function updateDock(){
   dockContent=next;
   window.mwDock(dockMode,line,sub).catch(()=>{dockContent='';toast('窗口吸附设置失败')});
 }
-window.mwDocked=label=>{dockLocation=label;if(modal==='connect')connectDialog()};
+window.mwDocked=label=>{
+  dockLocation=label;
+  const status=$('.dockLocation');
+  if(status&&dockMode!=='off')status.textContent=dockLabels[label];
+};
 function checkData(){
-  if(!nativeSync||Object.values(sources).some(s=>s.loading))return;
+  if(!nativeSync)return;
+  if(Object.values(sources).some(s=>s.loading)){
+    refreshSettings('data');return;
+  }
   const generation=++epoch;
   for(const s of Object.values(sources))s.loading=true;
-  updateConnection();
+  refreshSettings('data');
   const known=Object.fromEntries(Object.entries(sources).map(([k,s])=>[k,s.version]));
   window.mwSync(generation,known).catch(()=>{
     for(const id of Object.keys(sources))window.mwFeed(generation,id,{},'无法启动更新');
@@ -264,12 +321,12 @@ window.mwFeed=(generation,id,patch,error)=>{
       order=0;sync();render();
     }catch{s.error='新版数据不兼容，继续使用上次可用版本'}
   }else if(!error&&patch.version!==s.version)s.error='版本核对失败，已保留原数据';
-  updateConnection();
+  refreshSettings('data');
 };
 function setDockMode(key){
   dockMode=key;dockLocation='';
   try{localStorage.setItem('midway-dock',key)}catch{toast('未保存吸附偏好')}
-  updateDock();updateConnection();
+  updateDock();refreshSettings('window');
 }
 function toggleOnline(){
   online=!online;
@@ -278,5 +335,5 @@ function toggleOnline(){
   epoch++;
   for(const s of Object.values(sources))s.loading=false;
   window.mwSync(0,{});
-  updateConnection();
+  refreshSettings('data');
 }

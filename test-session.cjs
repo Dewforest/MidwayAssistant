@@ -58,7 +58,15 @@ const hud=require('./sample-hud.json'),market=require('./sample-market.json'),ca
     await shot('store241');
     await p.setViewportSize({width:390,height:840});
     assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+    assert(await p.evaluate(()=>document.querySelector('.live').getBoundingClientRect().bottom<=innerHeight));
+    assert.deepEqual(await p.locator('.cost b').allTextContents(),['932','450','482']);
     await shot('slim241');
+    const shelf=p.locator('.shelf');
+    assert(!await shelf.isVisible());
+    await click('shelf');
+    assert(await shelf.isVisible());
+    assert.match(await p.locator('.shelf .wanted').innerText(),/加速手套/);
+    await click('shelf');
     await p.setViewportSize({width:1260,height:900});
     await p.evaluate(()=>{
       const row={...market,gold:undefined,lives:1,lifeCost:undefined};

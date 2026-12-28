@@ -1,45 +1,80 @@
-.coach,.shopping{padding:14px 19px;margin-bottom:var(--gap)}
-.coachTop,.coachTop>div,.suggestions,.point,.squad,.priority button,.insight,.shopping b,.shelf,.reviewHero,.moment{display:flex;align-items:center;gap:10px}
-.coachTop,.insight{justify-content:space-between}
-.coachTop{margin-bottom:10px}
-.coachTop .routeName{color:var(--gold);min-width:0;gap:7px}
-.routeName b,.shopping b{font-size:17px;color:var(--gold)}
-.routeName small,.reviewTools,.shopping .flex span{white-space:nowrap}
+.coachTop,.reviewTools,.squad,.priority button,.point,.targets>div,.targets h3,.cost,.cost b,.lastLife,.alsoBuy,.offer,.liveTitle,.liveTitle b,.liveCard,.scrollOffer,.reviewHero,.moment{display:flex;align-items:center;gap:10px}
+.coach{padding:17px var(--pad) 10px}
+.coachTop,.targets>div,.targets h3,.liveTitle{justify-content:space-between}
+.coachTop h2{font-size:19px;color:var(--gold);gap:7px}
+.coachTop small{flex:none;font-size:13px}
+.insight,.squad,.kit{font-size:13px;line-height:1.65;color:#acbdc8}
+.insight{margin-top:5px;text-wrap:balance}
+.priority,.targets{margin-top:16px}
+.coach h3{font-size:14px;margin-bottom:7px}
+.priority button{width:100%;text-align:left;gap:9px;font-size:13px;padding:5px 0}
+.priority button:hover strong,.point:hover:not(:disabled) b{color:var(--gold)}
+.priority button svg{margin-left:auto;color:var(--muted)}
+.priority strong{margin-left:4px}
+.priority img{width:27px;height:27px;border-radius:4px}
+.targets>div{padding:3px 0;font-size:14px}
+.targets small,.reviewTools small{font-size:13px}
+.kit{margin-top:8px;overflow-wrap:anywhere}
+.squad{flex-wrap:wrap;gap:5px;border-top:1px solid var(--line);margin-top:14px;padding-top:12px}
+.squad img{width:37px;height:23px;border-radius:3px}
+.reviewTools{margin-top:10px}
+.reviewTools small{margin-right:auto}
 .reviewTools .bare{font-size:13px}
-.soundOn,.point b,.wanted strong{color:var(--mint)}
-.suggestions{align-items:stretch;gap:0;padding:11px 0;border-block:1px solid var(--line)}
-.suggestions>div{border-left:1px solid var(--line);padding-left:20px}
-.point,.priority,.targets{min-width:0;padding-right:17px;flex:1}
-.point{text-align:left}
-.point img{width:46px;height:46px;border:1px solid #536a7b}
-.point b{font-size:15px}
-.point.learnNow{background:#183633;border-radius:8px;padding:9px 12px;border:1px solid #377365}
-.point.learnNow small{color:#b7d8d0}
-.point small,.priority small,.targets small{display:block;line-height:1.55;margin:2px 0}
-.point:hover b,.priority button:hover{color:var(--gold)}
-.priority{flex:1.2}
-.priority button{max-width:100%;gap:7px;font-size:13px;color:var(--white);margin-top:4px}
-.priority button span{white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
-.priority img{width:19px;height:19px;border-radius:4px}
-.targets{padding-right:0}
-.targets>div{display:flex;flex-wrap:wrap;gap:5px 15px;color:var(--white);font-size:13px}
-.targets em{font-size:12px;color:var(--muted);font-style:normal}
-.insight,.squad,.kit{font-size:13px;margin-top:9px}
-.insight small{white-space:nowrap}
-.squad{gap:4px;color:#b9c9dc}
-.squad span{margin-left:3px}
-.squad img{width:31px;height:19px;border-radius:3px}
+.soundOn{color:var(--mint)}
+.levelPlan{display:grid;grid-template-columns:36% minmax(0,1fr);align-items:stretch}
+.point{padding:15px var(--pad);gap:14px;text-align:left;border-right:1px solid var(--line);min-width:0}
+.point img{width:56px;height:56px;border:1px solid #5a717d;border-radius:6px}
+.point b{display:block;font-size:21px;margin:2px 0;line-height:1.35}
+.point small{display:block;font-size:13px;line-height:1.55}
+.point small:first-child{color:var(--gold);font-weight:600}
+.point.learnNow{background:#18322e;border-radius:var(--r) 0 0 var(--r)}
+.point.learnNow b,.point.learnNow small:first-child{color:var(--mint)}
+.point.learnNow small{color:#bfded7}
+.point:disabled{opacity:1}
+.point:disabled b{font-size:18px;color:var(--ink)}
+.shopping{border-color:#60513b;overflow:hidden}
+.purchase{display:flex;align-items:center;justify-content:space-between;gap:12px 26px;flex-wrap:wrap;padding:19px var(--pad) 13px;background:#262620}
+.recommend img{width:22px;height:22px;border-radius:3px}
+.recommend h2{font-size:23px;line-height:1.35;color:#ffda94}
+.recommend p{display:flex;align-items:center;gap:7px;font-size:14px;color:#d9d5ca;margin-top:6px}
+.cost{gap:clamp(23px,3vw,50px);margin-left:auto}
+.cost small{display:block;color:#c6c1b7;font-size:13px;text-align:right}
+.cost b{font-size:21px;font-weight:600;justify-content:flex-end;gap:6px}
+.cost>div:first-child b{color:var(--gold)}
+.cost .deficit{color:#ffb3a5}
+.lastLife{font-size:13px;color:#ffc699;background:#262620;padding:0 var(--pad) 14px;gap:6px}
+.alsoBuy{font-size:14px;flex-wrap:wrap;gap:5px 21px;margin:0 var(--pad);padding:12px 0}
+.alsoBuy small{font-size:13px}
+.alsoBuy span small{margin-left:3px}
+.shelfToggle{display:none}
+.shelf{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(174px,100%),1fr));border-top:1px solid var(--line)}
+.shelfGroup{position:relative;min-width:0;padding:12px 13px 14px;font-size:13px}
+.shelfGroup+.shelfGroup{border-left:1px solid var(--line)}
+.offer{justify-content:space-between;gap:5px;min-height:30px}
+.offer>span{min-width:0;overflow-wrap:anywhere}
+.offer strong{font-weight:500}
+.shelfGroup>b,.offer.target{display:flex;color:var(--white);min-height:42px;font-size:14px;font-weight:600;align-items:flex-start;line-height:1.45}
+.offer.target strong{color:var(--gold)}
+.offer.wanted{margin:0 -7px;padding:0 7px;border-radius:4px;background:#183d34;color:var(--mint);font-weight:600}
+.offer.wanted strong{color:var(--mint)}
+.offer em{font-size:11px;color:#ffab98;display:inline-block;margin-left:4px;font-weight:500;white-space:nowrap}
+.live{padding:15px var(--pad);border-color:#3c625d;background:#172724}
+.liveTitle{flex-wrap:wrap;gap:4px 12px}
+.liveTitle b{font-size:20px;color:var(--mint)}
+.liveTitle span,.liveCard small,.scrollOffer p{display:block;font-size:13px;color:#b5cbc7;line-height:1.65}
+.liveCards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px;margin-top:12px}
+.liveCard{padding:12px;min-width:0;align-items:flex-start;background:#131c20;border:1px solid #31413f;border-radius:6px}
+.liveCard em{color:var(--muted);font-size:13px}
+.liveCard img,.scrollOffer img{width:35px;height:35px;border:1px solid #536a6b}
+.liveCard.chosen{background:#1b3e34;border-color:#55967e}
+.liveCard.chosen svg,.liveCard.chosen b,.liveCard.chosen em{color:var(--mint)}
+.liveCard.chosen svg:last-child{margin-left:auto}
 .live .debuff{color:#ffac9f;font-size:13px;font-weight:600}
-.shopping{border-color:#425e66;background:#13252d}
-.shopping .flex span{font-size:15px;color:var(--gold)}
-.shopping p{font-size:13px;margin-top:4px}
-.alsoBuy{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 16px;font-size:13px;margin:8px 0 3px;padding-bottom:8px;border-bottom:1px solid var(--line)}
-.alsoBuy span{color:var(--white)}
-.alsoBuy small,.lastLife{font-size:12px}
-.lastLife{display:block;margin-top:7px;color:var(--gold)}
-.shelf{flex-wrap:wrap;gap:5px 10px}
-.shelf span{font-size:13px;margin-top:6px;padding:4px 8px;background:var(--inset);border-radius:5px}
-.shelf span.wanted{box-shadow:inset 0 0 0 1px #408571;color:var(--mint)}
+.scrollOffer{gap:13px}
+.scrollOffer>div{flex:1}
+.scrollOffer img{width:41px;height:41px}
+.scrollOffer b{font-size:16px;text-wrap:balance}
+.scrollOffer p{margin-top:4px}
 .review select{width:100%;padding:10px}
 .reviewHero{margin-top:16px}
 .reviewHero img{width:78px;height:48px}
@@ -47,28 +82,48 @@
 .moment{align-items:flex-start;padding:10px 0;border-bottom:1px solid var(--line);font-size:14px}
 .moment time{color:var(--muted);font-size:12px;flex-shrink:0;width:65px}
 .moment p,.reviewHero p{font-size:13px;color:var(--muted)}
-@container (max-width:850px){
-.suggestions>div{padding-left:10px}
-.point,.priority{padding-right:11px}
-.point img{height:35px;width:35px}
-.insight,.squad{font-size:12px}
+@container (max-width:760px){
+ .point{gap:11px;padding:12px}
+ .point img{width:44px;height:44px}
+ .point b{font-size:18px}
+ .levelPlan{grid-template-columns:39% minmax(0,1fr)}
+ .order{padding:12px;align-self:center}
+ .order h3 small{display:none}
+ .liveCards{grid-template-columns:minmax(0,1fr);gap:6px}
+ .liveCard{padding:9px 12px;align-items:center}
+ .cost{gap:24px}
+ .shelf{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .shelfGroup:nth-child(n+3){border-top:1px solid var(--line)}
+ .shelfGroup:nth-child(odd){border-left:none}
 }
-@container (max-width:700px){
-.suggestions{display:block;padding:9px 0}
-.suggestions>div{border:none;padding:0;margin-top:8px}
-.point,.priority{padding-right:0}
-.priority button{margin-top:5px;text-align:left}
-.priority img{height:21px;width:21px}
-.coach,.shopping{padding:12px}
-.coachTop .routeName{gap:5px;flex-wrap:wrap}
-.coachTop,.reviewTools{gap:8px}
-.routeName b,.shopping b{font-size:15px}
-.insight{flex-wrap:wrap;gap:3px}
-.squad{align-items:flex-start}
-.squad img{display:none}
+@container (max-width:640px){
+ .levelPlan{display:block}
+ .point{width:100%;border:0;border-bottom:1px solid var(--line);padding:13px var(--pad)}
+ .point small:first-child,.point b{display:inline-block;margin:0 8px 3px 0;vertical-align:middle}
+ .point.learnNow{border-radius:var(--r) var(--r) 0 0}
+ .point:disabled svg{width:32px}
+ .order h3 small{display:inline}
+ .purchase{padding:14px var(--pad) 9px;display:block}
+ .recommend h2{font-size:20px}
+ .recommend p{font-size:13px}
+ .cost{gap:15px;justify-content:space-between;margin-top:12px}
+ .cost b{font-size:18px;justify-content:flex-start}
+ .cost small{text-align:left}
+ .lastLife{padding-bottom:10px}
+ .alsoBuy{font-size:13px;gap:3px 13px;padding:10px 0}
+ .alsoBuy span small{margin-left:0}
+ .shelfToggle{display:flex;align-items:center;justify-content:space-between;border-top:1px solid var(--line);width:100%;padding:9px var(--pad);font-size:13px}
+ .shelfToggle[aria-expanded=false]+.shelf{display:none}
+ .shelfToggle[aria-expanded=true] svg{transform:rotate(180deg)}
+ .shelfGroup{padding:10px}
+ .shelfGroup>b,.offer.target{font-size:13px;min-height:38px}
+ .live{padding:12px var(--pad)}
+ .liveTitle b{font-size:17px}
+ .scrollOffer b{font-size:15px}
+ .scrollOffer{align-items:flex-start}
+ .coach{padding-top:13px}
+ .priority,.targets{margin-top:12px}
+ .targets>div{padding:2px 0}
+ .squad{margin-top:10px}
+ .coachTop h2{font-size:17px}
 }
-@container (max-width:410px){.routeName svg{display:none}.reviewTools .bare{font-size:12px;gap:4px}}
-.shelf .risky,.shelf .risky strong{color:#ffada4}
-.point:disabled{opacity:1}
-.point:disabled b{color:var(--ink)}
-@container (max-width:550px){.routeName small{font-size:11px;white-space:normal}}

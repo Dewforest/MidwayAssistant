@@ -84,6 +84,7 @@ const samples=require('./sample-panels.json');
   await page.setViewportSize({width:400,height:810});
   await deal(samples['182344']);await page.screenshot({path:'test-shots/narrow.png'});
   assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+  assert(await page.locator('.liveCard.chosen').evaluate(el=>el.getBoundingClientRect().bottom<=innerHeight));
   const before=await state();
   await table('cancel');await table('close',{pick:3});
   assert.deepEqual(await state(),before);

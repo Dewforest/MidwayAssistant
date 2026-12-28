@@ -72,8 +72,10 @@ async function validate(){
  assert(!/补命/.test(get().why));
  row.gold=1000;row.lives=1;s.round=14;
  assert.equal(get().after,300);
+ assert.equal(get().shortfall,200);
  assert.equal(get().title,'建议买加速手套');
  delete row.lifeCost;
+ assert.equal(get().shortfall,0);
  assert.equal(get().title,'建议买加速手套');
  delete row.gold;
  assert.equal(get().title,'优先看黑皇杖');
