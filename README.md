@@ -2,6 +2,12 @@
 
 适用于 Dota 2 迷乱奇境的非官方 Windows x64 桌面助手。它根据游戏画面推荐下一点技能、纪念品和强化，跟踪实际选择，并按当前英雄、路线和货架给出装备建议。
 
+**只剩一条命，还买盾吗？** 这局凯有 1,425 金，带天隼冲击强化的玄冥盾牌卖 675 金。助手推荐这面盾，也提醒你买完剩 750 金，离补命还差 50 金。最后由你在游戏里决定。
+
+![凯的商店界面回放，显示装备推荐、强化、买后余额和补命缺口](docs/shop.png)
+
+**账号风险**　无法保证使用实时提示不会触发 VAC 或 Dota 2 游戏封禁。v2.7.0 在本机[截取画面并检测鼠标点击](https://github.com/Dewforest/MidwayAssistant/blob/v2.7.0/capture_windows.go)，不读写游戏内存，不代替玩家操作。Valve 的[反作弊公告](https://steamcommunity.com/games/dota2/announcements/detail/3677788723152833274?l=english)和 [Steam 订户协议第 4 节](https://store.steampowered.com/subscriber_agreement/#4)没有明确豁免截图识别和实时建议。若优先考虑账号安全，建议在启动 Dota 2 前退出助手，仅在游戏外查图鉴、试搭配。
+
 **[下载 Windows x64 便携版](https://github.com/Dewforest/MidwayAssistant/releases/latest/download/MidwayAssistant-Windows-x64.zip)**　·　[版本说明](https://github.com/Dewforest/MidwayAssistant/releases/latest)　·　[使用说明](使用说明.txt)
 
 ## 开始使用
