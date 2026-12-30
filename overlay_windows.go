@@ -56,6 +56,11 @@ func paintTip(hwnd, msg, wp, lp, subID, ref uintptr) uintptr {
 		var r rect
 		dc, _, _ := user32.NewProc("BeginPaint").Call(hwnd, uintptr(unsafe.Pointer(&ps)))
 		clientBounds.Call(hwnd, uintptr(unsafe.Pointer(&r)))
+		if hwnd == chests.hwnd {
+			chests.paint(dc, r)
+			user32.NewProc("EndPaint").Call(hwnd, uintptr(unsafe.Pointer(&ps)))
+			return 0
+		}
 		fill(dc, r, 0x221910)
 		fill(dc, rect{0, 0, 5, r.bottom}, 0xb7db70)
 		h := int(r.bottom)
@@ -83,7 +88,11 @@ func (t *tooltip) init() error {
 	if ok == 0 {
 		return fmt.Errorf("游戏提示窗口初始化失败 %w", err)
 	}
-	ok, _, err = user32.NewProc("SetLayeredWindowAttributes").Call(hwnd, 0, 242, 2)
+	flags := uintptr(2) // LWA_ALPHA
+	if t == &chests.tooltip {
+		flags = 1
+	} // LWA_COLORKEY, transparent between labels
+	ok, _, err = user32.NewProc("SetLayeredWindowAttributes").Call(hwnd, 0, 242, flags)
 	if ok == 0 {
 		return fmt.Errorf("无法设置游戏提示透明度 %w", err)
 	}
@@ -112,6 +121,9 @@ func (t *tooltip) skill(hero, line, why string) bool {
 	return t.present(line, why)
 }
 func (t *tooltip) present(line, why string) bool {
+	if chests.view.recorded > 0 {
+		return false
+	}
 	hwnd, _, _ := foreground.Call()
 	if hwnd == 0 || hwnd != t.game || !isDota(hwnd) {
 		return false

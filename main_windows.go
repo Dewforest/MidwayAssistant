@@ -122,7 +122,7 @@ func start() error {
 	setPos.Call(hwnd, 0, uintptr(area.left)+(uintptr(area.right-area.left)-width)/2, uintptr(area.top)+(uintptr(area.bottom-area.top)-height)/2, 0, 0, 0x0015)
 	w.SetSize(int(min(width, 385*dpi/96)), int(min(height, 470*dpi/96)), webview.HintMin)
 	var state windowState
-	var enabled atomic.Bool
+	var enabled, boxes atomic.Bool
 	var voice narrator
 	defer voice.close()
 	if err = w.Bind("mwSpeak", voice.speak); err != nil {
@@ -140,6 +140,18 @@ func start() error {
 		return err
 	}
 	defer user32.NewProc("DestroyWindow").Call(edge.hwnd)
+	if err = chests.init(); err != nil {
+		return err
+	}
+	defer user32.NewProc("DestroyWindow").Call(chests.hwnd)
+	if err = w.Bind("mwShuffle", func(on bool) {
+		boxes.Store(on)
+		if !on {
+			chests.hide()
+		}
+	}); err != nil {
+		return err
+	}
 	dock := &docking{hwnd: hwnd, prefs: &state}
 	dock.enum = windows.NewCallback(dock.collect)
 	if err = w.Bind("mwDock", dock.configure); err != nil {
@@ -202,6 +214,7 @@ func start() error {
 		case "pause":
 			enabled.Store(false)
 			tip.hide()
+			chests.hide()
 		case "pin":
 			dock.release()
 			after := ^uintptr(0) // HWND_TOPMOST
@@ -251,7 +264,7 @@ func start() error {
 	u := url.URL{Scheme: "file", Path: "/" + filepath.ToSlash(file)}
 	stop := make(chan struct{})
 	defer close(stop)
-	go watchGame(w, &enabled, stop)
+	go watchGame(w, &enabled, &boxes, stop)
 	go dock.watch(w, stop)
 	w.Navigate(u.String())
 	w.Run()

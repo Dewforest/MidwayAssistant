@@ -31,6 +31,8 @@ feeds.js 启动时先恢复每个来源的本机缓存，再检查新版本，�
 
 ## 识别
 
+神秘洗牌参考了 B 站的[两局猜箱子实战](https://www.bilibili.com/video/BV1KzCQzSE5H/)和[开箱计分画面](https://www.bilibili.com/video/BV1o7S3zPErH/)。视频、游戏截图和第三方追踪代码均未打包。shuffle.go 在客户区中央按高度缩放取样。先用底座、暗区和可见奖品确认四排六列，再根据多帧颜色投票记录奖励。跟踪时按透视关系检查邻格间的箱盖移动，联合选择互不冲突的交换组合。两个组合得分接近时，对有争议的格子显示问号。七轮结束后由 shuffle_windows.go 直接绘制可穿透的标记。整个过程使用本机内存，识别不依赖英雄名或网络。
+
 选人时，selection.go 在左侧确认血条和蓝条，再将技能栏与上方四个候选头像交叉比对。同一格只计入一个英雄，至少两个不同技能指向同一候选才监听确定按钮。识别到候选后每 100 毫秒刷新，鼠标主键每 10 毫秒采样。点击确定时用两种尺寸读左侧英雄名。两次都读出同一个其他英雄时暂停预览，等局内核对。按钮按下只切换到开局预览，进入地图后由本人队伍栏连续两帧确认。游戏窗口移位、失焦或画面过期时不接收旧点击。
 
 局内技能栏和加号在同一帧读取。每 215 毫秒采样，首次识别到局内英雄后将下一次核对提前到 75 毫秒。技能等级和可升级列表需连续两帧一致。技能提示不等待文字识别，三选一和商店优先。实际延时取决于采集速度和渲染。
@@ -57,6 +59,8 @@ choices.js 首拿先比较威尔逊下界，后续比较同持比例。样本不
 - 构建时使用随附的 strategy.json、market.json、market_features.json。要重新提取，准备 [迷乱宝典资源](https://github.com/FinalWeaponX/MidwayGuidebook/tree/e71a8975851fee919ca0d642ab39bf1d43e6681e/app/src/main/assets) 到快照根目录的 guide/app/src/main/assets，另将 [DC Build Brain 的 meta.json](https://github.com/madonchik123/dc-build-brain/blob/0169546d7532413862759d5cc15bcc8f030f4898/meta.json) 放入快照根目录。将 MIDWAY_SNAPSHOTS 设为快照根目录并设 MIDWAY_STRATEGY=1，执行 `go test -count=1 -run TestStrategySnapshot .`。安装 Pillow，执行 `python make_market.py <assets目录>` 重新生成装备资料，再重新构建。
 
 ## 测试
+
+- `go test -count=1 -run TestShuffle .` 验证画面裁切、四种奖励、落箱时的短暂对齐、七轮横竖和对角交叉、模糊格、开箱、断帧和退出。配置下方的 MIDWAY_FIXTURES 后也会检查其他游戏画面的误触发。合成输入和视频回放的结果只用于检查逻辑，仍需在 Windows 实战验证。
 
 - 设置 MIDWAY_FIXTURES 后运行 `go test -count=1 -run TestSelectionFrame .`，用五种分辨率核对选人截图中的凯、悬停的水晶室女和八张局内画面。`TestSelectionClick` 覆盖按下、拖入、重复与过期事件。
 - 导出下述 sample-hud.json 后运行 `node test-selection.cjs`，检查开局预览、本人校正、连续加点、实际选错路线、文字识别繁忙和提示优先级。将 MIDWAY_SELECTION 设为 `test-shots/selection-fixture.png`，再运行 `go test -count=1 -run TestSelectionLineups .`。这 620 组为 31 名英雄、4 个位置和 5 种分辨率的合成测试，不能推算实战准确率。

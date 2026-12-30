@@ -30,6 +30,8 @@ var (
 	selectObject = gdi.NewProc("SelectObject")
 	deleteObject = gdi.NewProc("DeleteObject")
 	blit         = gdi.NewProc("BitBlt")
+	stretchBlit  = gdi.NewProc("StretchBlt")
+	stretchMode  = gdi.NewProc("SetStretchBltMode")
 	flush        = gdi.NewProc("GdiFlush")
 	button       = user32.NewProc("GetAsyncKeyState")
 	cursor       = user32.NewProc("GetCursorPos")
@@ -65,6 +67,10 @@ func isDota(hwnd uintptr) bool {
 
 // Copy exactly the requested HUD rectangles, never a full desktop bitmap.
 func (p *patch) read(screen, dc uintptr, origin point) bool {
+	return p.readScaled(screen, dc, origin, p.w, p.h)
+}
+
+func (p *patch) readScaled(screen, dc uintptr, origin point, width, height int) bool {
 	header := bitmapHeader{width: int32(p.w), height: -int32(p.h), planes: 1, depth: 32}
 	header.size = uint32(unsafe.Sizeof(header))
 	var pixels unsafe.Pointer
@@ -82,7 +88,17 @@ func (p *patch) read(screen, dc uintptr, origin point) bool {
 	}
 	defer selectObject.Call(dc, old)
 	const srcCopy = 0x00CC0020
-	ok, _, _ := blit.Call(dc, 0, 0, uintptr(p.w), uintptr(p.h), screen, uintptr(int(origin.x)+p.x), uintptr(int(origin.y)+p.y), srcCopy)
+	x, y := uintptr(int(origin.x)+p.x), uintptr(int(origin.y)+p.y)
+	var ok uintptr
+	if width == p.w && height == p.h {
+		ok, _, _ = blit.Call(dc, 0, 0, uintptr(p.w), uintptr(p.h), screen, x, y, srcCopy)
+	} else {
+		// COLORONCOLOR preserves small reward colours when shrinking the arena.
+		if mode, _, _ := stretchMode.Call(dc, 3); mode == 0 {
+			return false
+		}
+		ok, _, _ = stretchBlit.Call(dc, 0, 0, uintptr(p.w), uintptr(p.h), screen, x, y, uintptr(width), uintptr(height), srcCopy)
+	}
 	if ok == 0 {
 		return false
 	}
@@ -100,11 +116,12 @@ type gameFrame struct {
 	selection               string
 	names                   *[2][]byte
 	center, inventory, shop patch
+	board                   patch
 	origin                  point
 	hwnd                    uintptr
 }
 
-func (a atlas) sampleDota(inGame bool) (gameFrame, string) {
+func (a atlas) sampleDota(inGame, scanBoard, boardOnly bool) (gameFrame, string) {
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
 	hwnd, _, _ := foreground.Call()
@@ -132,14 +149,35 @@ func (a atlas) sampleDota(inGame bool) (gameFrame, string) {
 		return gameFrame{}, "unavailable"
 	}
 	defer deleteDC.Call(dc)
-	if !f.portraits.read(screen, dc, origin) || !f.bar.read(screen, dc, origin) {
+	if scanBoard {
+		if r, ok := boardCrop(f.width, f.height); ok {
+			f.board = patch{x: r.x, y: r.y, w: boardW, h: boardH}
+			if !f.board.readScaled(screen, dc, origin, r.w, r.h) {
+				return gameFrame{}, "unavailable"
+			}
+			f.board.x, f.board.y = 0, 0
+		}
+	}
+	if !boardOnly && !a.sampleHUD(&f, screen, dc, inGame) {
 		return gameFrame{}, "unavailable"
+	}
+	current, _, _ := foreground.Call()
+	if hwnd != current {
+		return gameFrame{}, "waiting"
+	}
+	return f, "scanning"
+}
+
+func (a atlas) sampleHUD(f *gameFrame, screen, dc uintptr, inGame bool) bool {
+	origin := f.origin
+	if !f.portraits.read(screen, dc, origin) || !f.bar.read(screen, dc, origin) {
+		return false
 	}
 	f.me, f.hud = a.readHUD(f.frame)
 	if f.me.Hero == "" {
 		details := selectionPanel(f.height)
 		if !details.read(screen, dc, origin) {
-			return gameFrame{}, "unavailable"
+			return false
 		}
 		f.selection = a.selectionHero(f.frame, details)
 		if f.selection != "" {
@@ -151,13 +189,9 @@ func (a atlas) sampleDota(inGame bool) (gameFrame, string) {
 	}
 	// Do not copy the large card area on the selection or loading screens.
 	if f.selection == "" && (inGame || f.me.Hero != "") && (!f.center.read(screen, dc, origin) || !f.inventory.read(screen, dc, origin) || !f.shop.read(screen, dc, origin)) {
-		return gameFrame{}, "unavailable"
+		return false
 	}
-	current, _, _ := foreground.Call()
-	if hwnd != current {
-		return gameFrame{}, "waiting"
-	}
-	return f, "scanning"
+	return true
 }
 
 type reading struct {
@@ -232,8 +266,20 @@ func (sceneAtlas atlas) scenePayload(f gameFrame, hero string, sh shelf, ending 
 	return payload
 }
 
-func watchGame(w webview.WebView, enabled *atomic.Bool, stop <-chan struct{}) {
+func watchGame(w webview.WebView, enabled, boxes *atomic.Bool, stop <-chan struct{}) {
 	atlas := loadAtlas()
+	var shuffle shuffleTracker
+	var displayed shuffleView
+	var boardWidth, boardHeight int
+	clearBoard := func() {
+		if shuffle.active() {
+			shuffle = shuffleTracker{}
+		}
+		if displayed.recorded > 0 {
+			displayed = shuffleView{}
+			w.Dispatch(chests.hide)
+		}
+	}
 	var stable consensus
 	var previous reading
 	var state table
@@ -346,12 +392,19 @@ func watchGame(w webview.WebView, enabled *atomic.Bool, stop <-chan struct{}) {
 			}
 		case <-timer.C:
 			if !enabled.Load() {
+				clearBoard()
 				suspend()
 				previous = reading{}
 				timer.Reset(450 * time.Millisecond)
 				continue
 			}
-			f, status := atlas.sampleDota(state.hero != "")
+			tracking := shuffle.active()
+			f, status := atlas.sampleDota(state.hero != "", boxes.Load(), tracking)
+			if tracking && (game != f.hwnd || origin != f.origin || boardWidth != f.width || boardHeight != f.height || f.board.bgra == nil) {
+				clearBoard()
+				timer.Reset(0)
+				continue
+			}
 			out := reading{Status: status}
 			if status != "scanning" {
 				suspend()
@@ -365,6 +418,37 @@ func watchGame(w webview.WebView, enabled *atomic.Bool, stop <-chan struct{}) {
 					previous = reading{}
 				}
 				game, origin = f.hwnd, f.origin
+				if f.board.bgra != nil {
+					shuffle.step(f.board, time.Now())
+					if shuffle.active() {
+						if !tracking {
+							suspend()
+							lastHero = ""
+							boardWidth, boardHeight = f.width, f.height
+						}
+						v := shuffle.view
+						if v.recorded >= 10 && displayed != v {
+							displayed = v
+							hwnd, pos, width, height := f.hwnd, f.origin, f.width, f.height
+							w.Dispatch(func() {
+								if enabled.Load() && boxes.Load() {
+									chests.present(hwnd, pos, width, height, v)
+								}
+							})
+						}
+						interval := 35 * time.Millisecond
+						if shuffle.settled.IsZero() || v.visible != 0 {
+							interval = 85 * time.Millisecond
+						}
+						timer.Reset(interval)
+						continue
+					}
+					if tracking {
+						clearBoard()
+						timer.Reset(0)
+						continue
+					}
+				}
 				if f.selection != "" {
 					if state.hero != "" {
 						suspend()

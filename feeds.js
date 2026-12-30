@@ -9,6 +9,8 @@ const sources=structuredClone(embedded);
 const nativeSync=isWin&&typeof window.mwSync==='function';
 const nativeDock=isWin&&typeof window.mwDock==='function';
 const nativeUpdate=isWin&&typeof window.mwAppUpdate==='function';
+const nativeShuffle=isWin&&typeof window.mwShuffle==='function';
+let trackChests=nativeShuffle;
 const cacheKey=key=>'midway-feed-2.1-'+key;
 const own=(obj,k)=>Object.hasOwn(obj,k);
 function ensure(ok){if(!ok)throw Error('数据不匹配，沿用原版本')}
@@ -166,6 +168,17 @@ function settingToggle(act,title,detail,checked){
   return `<button class="settingRow" ${action(act)} role="switch" aria-label="${title}" aria-describedby="hint-${act}" aria-checked="${checked}">
     <span><b>${title}</b><small id="hint-${act}">${detail}</small></span><i></i></button>`;
 }
+async function setChestTracking(on){
+  try{
+    await window.mwShuffle(on);
+  }catch{
+    toast('宝箱追踪设置失败，请重新打开助手');
+    return;
+  }
+  trackChests=on;
+  try{localStorage.setItem('midway-shuffle',on?'on':'off')}catch{toast('未能保存宝箱追踪偏好')}
+  refreshSettings('general');
+}
 function programPanel(){
   if(!nativeUpdate)return '';
   const busy=['checking','downloading'].includes(updateState),ready=updateState==='ready';
@@ -189,6 +202,7 @@ function generalSettings(){
     <h3>局内辅助</h3>
     ${settingToggle('watch','自动识别','仅识别前台 Dota 2 画面。使用本机百度飞桨 PaddleOCR，截图不上传。',auto)}
     ${readerError?`<p class="warn">${esc(readerError)}</p>`:''}
+    ${nativeShuffle?settingToggle('shuffle','神秘洗牌 · 宝箱标记',auto?'亮牌时保持镜头不动。洗完标出 500 金、150 金、属性书和红心，问号表示未确认。':'自动识别已暂停。恢复后可跟踪宝箱。',trackChests):''}
     ${nativeVoice?`${settingToggle('speechSwitch','中文语音播报','播报选卡位置、加点和购物建议。',speaking)}
     <button class="textbtn listen" ${action('listen')}>${svg('audio')}试听语音</button>
     ${voiceError?`<p class="warn">${esc(voiceError)}</p>`:''}`:''}`;

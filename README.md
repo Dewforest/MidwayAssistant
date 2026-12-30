@@ -6,7 +6,7 @@
 
 ![凯的商店界面回放，显示装备推荐、强化、买后余额和补命缺口](docs/shop.png)
 
-**账号风险**　无法保证使用实时提示不会触发 VAC 或 Dota 2 游戏封禁。v2.7.0 在本机[截取画面并检测鼠标点击](https://github.com/Dewforest/MidwayAssistant/blob/v2.7.0/capture_windows.go)，不读写游戏内存，不代替玩家操作。Valve 的[反作弊公告](https://steamcommunity.com/games/dota2/announcements/detail/3677788723152833274?l=english)和 [Steam 订户协议第 4 节](https://store.steampowered.com/subscriber_agreement/#4)没有明确豁免截图识别和实时建议。若优先考虑账号安全，建议在启动 Dota 2 前退出助手，仅在游戏外查图鉴、试搭配。
+**账号风险**　无法保证使用实时提示不会触发 VAC 或 Dota 2 游戏封禁。助手在本机[截取画面并检测鼠标点击](capture_windows.go)，不读写游戏内存，不代替玩家操作。Valve 的[反作弊公告](https://steamcommunity.com/games/dota2/announcements/detail/3677788723152833274?l=english)和 [Steam 订户协议第 4 节](https://store.steampowered.com/subscriber_agreement/#4)没有明确豁免截图识别和实时建议。若优先考虑账号安全，建议在启动 Dota 2 前退出助手，仅在游戏外查图鉴、试搭配。
 
 **[下载 Windows x64 便携版](https://github.com/Dewforest/MidwayAssistant/releases/latest/download/MidwayAssistant-Windows-x64.zip)**　·　[版本说明](https://github.com/Dewforest/MidwayAssistant/releases/latest)　·　[使用说明](使用说明.txt)
 
@@ -18,13 +18,19 @@
 4. 在游戏里正常选择即可。助手根据点击及画面变化记录实际选择。遮挡、连点或切出游戏可能影响识别。可按 `Ctrl + Alt + M` 唤回助手查看本局记录。
 5. 打开商店后，提示条优先显示装备、实际报价和买后余额。助手分别定位货架和装备栏，用本机的百度飞桨 PaddleOCR 核对装备名、标价和金币。支持左右两侧的金币栏，无需注册 OCR 服务或上传画面。建议使用 1080p 或更高分辨率。
 
+### 神秘洗牌
+
+在亮牌前开启自动识别，保持画面居中，四排六列都要看得见。助手会自动记录奖励并跟踪七轮换位。箱子停稳后，直接看箱子上的 **500**、**150**、**属性书** 和 **+1 命**。问号表示该格没有确认。标记可穿透点击，直接在游戏中开箱。
+
+在 **设置 → 常规 → 神秘洗牌 · 宝箱标记** 可单独关闭。亮牌后请保持镜头不动。错过亮牌、窗口移动、切出游戏或跟踪中断时，本轮可能没有标记。
+
 ## 窗口与设置
 
 宽窗口左侧显示英雄、流派、优先强化和目标装备。右侧优先显示现在该买、该学或该选的内容。商店会并排列出余额、售价和买后余额。小窗点“本轮货架”可展开分组报价。
 
 在主窗口右上角点 **设置**，或按 `Ctrl + ,`。全屏游戏里可用 `Alt + Tab` 切回助手，游戏内的提示条可穿透点击。
 
-- **常规** 可查看当前版本、检查更新、开关自动识别和试听中文语音。
+- **常规** 可查看当前版本、检查更新、调整自动识别和宝箱标记、试听中文语音。
 - **窗口显示** 可调整吸附方向、置顶和小窗。
 - **游戏资料** 可核对各个来源、手动刷新和开关自动同步。
 

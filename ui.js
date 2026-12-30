@@ -52,6 +52,7 @@ let S=emptyRun(), saved=true, notice='';
 @@FEEDS@@
 try{
   if(isWin)auto=localStorage.getItem('midway-auto')!=='off';
+  if(nativeShuffle)trackChests=localStorage.getItem('midway-shuffle')!=='off';
   const loaded=localStorage.getItem(storageKey);
   if(loaded){
     const parsed=JSON.parse(loaded);
@@ -663,6 +664,7 @@ document.addEventListener('click',e=>{
   case 'appCancel':appUpdate('stop');break;
   case 'refresh':checkData();break;
   case 'watch':if(modal==='scan')closeModal();winAction(auto?'pause':'scan');break;
+  case 'shuffle':setChestTracking(!trackChests);break;
   case 'change':
     closeModal();
     if(S.hero!==id)switchToHero(id);
@@ -781,6 +783,7 @@ document.addEventListener('keydown',e=>{
   if(tab==='run'&&/^[1-5]$/.test(e.key)){tier=+e.key;render()}
 });
 render();
+if(nativeShuffle)window.mwShuffle(trackChests).catch(()=>toast('宝箱追踪初始化失败，请重新打开助手'));
 if(isWin)winAction(auto?'scan':'pause');
 if(nativeUpdate){
   if(autoUpdate)appUpdate('check');
